@@ -487,15 +487,14 @@ local function BuildUI()
         gradient(bezel, {Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 160, 180)}, 60)
         stroke(bezel, Color3.fromRGB(88, 70, 98), 1)
 
-        -- Menu header (iPod top bar) — purple to contrast the pink body
+        -- Menu header (iPod top bar): one flat colour
         local title = Instance.new("Frame")
         title.Size = UDim2.new(1, -24, 0, 28)
         title.Position = UDim2.new(0, 12, 0, 12)
-        title.BackgroundColor3 = PAL.accent2
+        title.BackgroundColor3 = PAL.header2
         title.BorderSizePixel = 0
         title.Parent = main
         corner(title, 10)
-        gradient(title, {PAL.accent2, PAL.header2}, 20)
         stroke(title, PAL.white, 1, 0.4)
 
         -- Live clock on left (status bar)
@@ -1101,7 +1100,8 @@ local function BuildUI()
         heroSub.Parent = hero
 
         -- Mascot: a little face that blinks, and reacts to what you do
-        local IDLE_FACE = "^_^"
+        -- the mascot's resting, blinking and happy faces; each theme brings its own
+        local idleFace, blinkFace, happyFace = "^_^", "-_-", ">w<"
         local moodUntil = 0
         local function mood(face, dur)
             dur = dur or 0.9
@@ -1111,16 +1111,16 @@ local function BuildUI()
             TW(heroIcon, 0.1, {Rotation = 8}):Play()
             task.delay(0.1, function() TW(heroIcon, 0.18, {Rotation = 0}):Play() end)
             task.delay(dur, function()
-                if moodUntil == stamp then heroIconTxt.Text = IDLE_FACE end
+                if moodUntil == stamp then heroIconTxt.Text = idleFace end
             end)
         end
         task.spawn(function()
             while root.Parent do
                 task.wait(2.5 + math.random() * 3)
                 if os.clock() > moodUntil then
-                    heroIconTxt.Text = "-_-"
+                    heroIconTxt.Text = blinkFace
                     task.wait(0.14)
-                    if os.clock() > moodUntil then heroIconTxt.Text = IDLE_FACE end
+                    if os.clock() > moodUntil then heroIconTxt.Text = idleFace end
                 end
             end
         end)
@@ -1366,7 +1366,7 @@ local function BuildUI()
         nextBtn.MouseButton1Click:Connect(function() nudge(10); step(1) end)
         playBtn.MouseButton1Click:Connect(function()
             heartBurst()
-            mood(">w<", 1.2)
+            mood(happyFace, 1.2)
         end)
 
         -- Pixel sprites: 16 letters per row, one letter per pixel ('.' is empty), drawn from Frames
@@ -1408,6 +1408,7 @@ local function BuildUI()
         -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
         local THEMES = {
             {
+                faces = { "^_^", "-_-", ">w<" },
                 name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1, pattern = "gingham",
                 pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
                 pal = {
@@ -1469,6 +1470,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { "^o^", "-o-", "*o*" },
                 name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5, pattern = "dots",
                 pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
                 pal = {
@@ -1533,6 +1535,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { "^v^", "-v-", "^O^" },
                 name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45, pattern = "sunset",
                 pod = { Color3.fromRGB(255, 196, 116), Color3.fromRGB(250, 152, 64), Color3.fromRGB(226, 110, 40) },
                 pal = {
@@ -1595,6 +1598,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { ":3", ":|", ":D" },
                 name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45, pattern = "awning",
                 pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
                 pal = {
@@ -1668,6 +1672,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { "=_=", "-_-", ">_<" },
                 name = "Green", tag = "neo city", hue = 76, gamma = 0.4, pattern = "grid", charmText = { "NCT", "127" },
                 pod = { Color3.fromRGB(216, 255, 112), Color3.fromRGB(190, 244, 60), Color3.fromRGB(148, 206, 28) },
                 pal = {
@@ -1729,6 +1734,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { "o3o", "-3-", "^3^" },
                 name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45, pattern = "waves",
                 pod = { Color3.fromRGB(144, 202, 250), Color3.fromRGB(86, 158, 236), Color3.fromRGB(50, 108, 204) },
                 pal = {
@@ -1785,6 +1791,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { ">:)", ">:|", ">:D" },
                 name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45, pattern = "checker",
                 pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
                 pal = {
@@ -1846,6 +1853,7 @@ local function BuildUI()
                 },
             },
             {
+                faces = { "'_'", "-_-", "^_^" },
                 name = "iPod", tag = "classic white", hue = 230, gamma = 1.8, pattern = "pinstripe", darkText = true,
                 pod = { Color3.fromRGB(250, 250, 252), Color3.fromRGB(236, 236, 240), Color3.fromRGB(204, 204, 214) },
                 pal = {
@@ -1972,14 +1980,49 @@ local function BuildUI()
             for _, spot in ipairs(spriteSpots) do drawSpot(spot) end
         end
 
-        -- Charms: two silver chains hang from a ring on the right edge and sway; each ends in an acrylic tag
-        local LOOP_Y = 64
+        -- the mascot wears the theme's first sprite like a hair clip
+        addSpot(heroIcon, 1, UDim2.new(1, -11, 0, -6), 1)
+
+        -- Clear case: a translucent lip around the shell with a crisp outer edge. It stays clear in every theme.
+        local CASE_LIP = 6
+        local lip = Instance.new("Frame")
+        lip.Size = UDim2.new(1, 0, 1, 0)
+        lip.BackgroundTransparency = 1
+        lip.ZIndex = 0
+        lip:SetAttribute("NoTheme", true)
+        lip.Parent = main
+        corner(lip, 32)
+        stroke(lip, PAL.white, CASE_LIP, 0.62)
+        local caseEdge = Instance.new("Frame")
+        caseEdge.Position = UDim2.new(0, -CASE_LIP, 0, -CASE_LIP)
+        caseEdge.Size = UDim2.new(1, CASE_LIP * 2, 1, CASE_LIP * 2)
+        caseEdge.BackgroundTransparency = 1
+        caseEdge.ZIndex = 0
+        caseEdge:SetAttribute("NoTheme", true)
+        caseEdge.Parent = main
+        corner(caseEdge, 32 + CASE_LIP)
+        gradient(stroke(caseEdge, PAL.white, 1.5, 0.1), {PAL.white, Color3.fromRGB(176, 184, 206)}, 90)
+        -- light catching the plastic: x, y, width, height (negative x / y count from the right / bottom edge)
+        for _, glint in ipairs({ {34, -5, 70, 2}, {-5, 34, 2, 46}, {-110, 3, 60, 2}, {3, -90, 2, 40} }) do
+            local g = Instance.new("Frame")
+            g.Position = UDim2.new(glint[1] < -5 and 1 or 0, glint[1], glint[2] < -5 and 1 or 0, glint[2])
+            g.Size = UDim2.new(0, glint[3], 0, glint[4])
+            g.BackgroundColor3 = PAL.white
+            g.BackgroundTransparency = 0.15
+            g.BorderSizePixel = 0
+            g:SetAttribute("NoTheme", true)
+            g.Parent = main
+            corner(g, 1)
+        end
+
+        -- Charms: a strap is tied through an eyelet low on the case's right side and holds a split ring;
+        -- two silver chains of different lengths hang from the ring, each ending in an acrylic tag.
         local METAL = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 250, 255)),
             ColorSequenceKeypoint.new(0.5, Color3.fromRGB(176, 180, 196)),
             ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 124, 142)),
         })
-        -- a hollow metal ring or link; the metal stays silver in every theme
+        -- a hollow metal ring or link, placed relative to its parent's centre; the metal stays silver in every theme
         local function metalRing(parent, x, y, w, h, thickness)
             local ring = Instance.new("Frame")
             ring.Position = UDim2.new(0.5, x - w / 2, 0.5, y)
@@ -1992,32 +2035,62 @@ local function BuildUI()
             gradient(edge, METAL, 60)
             return ring
         end
+        local EYELET_Y = 404
+        -- GUI rotation pivots on the centre, so everything that swings is a frame centred on its pivot
+        -- with its contents in the lower half
+        local cluster = Instance.new("Frame")
+        cluster.AnchorPoint = Vector2.new(0.5, 0.5)
+        cluster.Position = UDim2.new(1, CASE_LIP / 2, 0, EYELET_Y)
+        cluster.Size = UDim2.new(0, 200, 0, 400)
+        cluster.BackgroundTransparency = 1
+        cluster.Rotation = -11
+        cluster.ZIndex = 3
+        cluster.Parent = main
+        metalRing(cluster, 0, -6, 12, 12, 2.5)
+        local strap = Instance.new("Frame")
+        strap.Size = UDim2.new(0, 4, 0, 16)
+        strap.Position = UDim2.new(0.5, -2, 0.5, -1)
+        strap.BackgroundColor3 = PAL.accent2
+        strap.BorderSizePixel = 0
+        strap.Parent = cluster
+        corner(strap, 2)
+        stroke(strap, PAL.text, 1, 0.6)
+        local HUB_Y = 21
+        metalRing(cluster, 0, HUB_Y - 8, 16, 16, 2.5)
         local CHARM_PX, TAG, LINK = 3, 58, 7
-        local function charm(which, links, fromDeg, toDeg, period)
+        local function charm(which, links, restDeg, swingDeg, period)
             local length = links * LINK
-            -- GUI rotation pivots on the centre, so the arm is twice the chain length with the chain in its lower half
             local arm = Instance.new("Frame")
             arm.AnchorPoint = Vector2.new(0.5, 0.5)
-            arm.Size = UDim2.new(0, TAG, 0, (length + 8 + TAG) * 2)
-            arm.Position = UDim2.new(1, 1, 0, LOOP_Y)
+            arm.Position = UDim2.new(0.5, 0, 0.5, HUB_Y)
+            arm.Size = UDim2.new(0, TAG + 8, 0, (length + 16 + TAG + 8) * 2)
             arm.BackgroundTransparency = 1
-            arm.Rotation = fromDeg
-            arm.Parent = main
+            arm.Rotation = restDeg - swingDeg
+            arm.Parent = cluster
             -- chain: oval links seen face-on alternate with links seen edge-on, each hooked into the last
             for i = 0, links - 1 do
                 if i % 2 == 0 then
-                    metalRing(arm, 0, i * LINK - 1, 7, LINK + 3, 1.5)
+                    metalRing(arm, 0, i * LINK + 4, 7, LINK + 3, 1.5)
                 else
-                    local edgeOn = metalRing(arm, 0, i * LINK - 1, 2, LINK + 3, 1)
+                    local edgeOn = metalRing(arm, 0, i * LINK + 4, 2, LINK + 3, 1)
                     edgeOn.BackgroundTransparency = 0
                     edgeOn.BackgroundColor3 = Color3.fromRGB(176, 180, 196)
                 end
             end
-            metalRing(arm, 0, length - 1, 11, 11, 2)
-            -- acrylic tag: clear plate with a bright edge, an eyelet and a gloss streak
+            metalRing(arm, 0, length + 4, 11, 11, 2)
+            -- the tag casts a soft shadow, so it reads as lying on top of what is behind it
+            local tagShadow = Instance.new("Frame")
+            tagShadow.Size = UDim2.new(0, TAG, 0, TAG)
+            tagShadow.Position = UDim2.new(0, 7, 0.5, length + 16)
+            tagShadow.BackgroundColor3 = Color3.new(0, 0, 0)
+            tagShadow.BackgroundTransparency = 0.82
+            tagShadow.BorderSizePixel = 0
+            tagShadow.Parent = arm
+            corner(tagShadow, 16)
+            -- acrylic tag: clear plate with a bright edge and a gloss streak
             local tag = Instance.new("Frame")
             tag.Size = UDim2.new(0, TAG, 0, TAG)
-            tag.Position = UDim2.new(0, 0, 0.5, length + 7)
+            tag.Position = UDim2.new(0, 4, 0.5, length + 12)
             tag.BackgroundColor3 = PAL.white
             tag.BackgroundTransparency = 0.12
             tag.BorderSizePixel = 0
@@ -2037,11 +2110,13 @@ local function BuildUI()
             local streakGrad = Instance.new("UIGradient", streak)
             streakGrad.Transparency = NumberSequence.new(0.55, 1)
             streakGrad.Rotation = 90
-            TweenService:Create(arm, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = toDeg}):Play()
+            TweenService:Create(arm, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = restDeg + swingDeg}):Play()
         end
-        metalRing(main, 0, 0, 13, 13, 2.5).Position = UDim2.new(1, -6, 0, LOOP_Y - 6)
-        charm(1, 4, -28, -16, 2.4)
-        charm(2, 14, -13, -6, 3.1)
+        -- the long chain goes on first so the short one's tag overlaps it
+        charm(2, 8, 10, 2.5, 2.9)
+        charm(1, 3, -15, 3, 2.3)
+        -- the whole bundle sways from the eyelet
+        TweenService:Create(cluster, TweenInfo.new(3.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = -5}):Play()
 
         local userTabs = 0
         function window:CreateTab(name, _icon)
@@ -2395,7 +2470,7 @@ local function BuildUI()
                     -- knob squish + the mascot notices
                     TW(knob, 0.08, {Size = UDim2.new(0, 18, 0, 12)}):Play()
                     task.delay(0.09, function() TW(knob, 0.16, {Size = UDim2.new(0, 14, 0, 14)}):Play() end)
-                    mood(el.CurrentValue and ">w<" or "u_u", 0.9)
+                    mood(el.CurrentValue and happyFace or "u_u", 0.9)
                 end)
                 flagReg(o.Flag, el)
                 return el
@@ -3169,6 +3244,8 @@ local function BuildUI()
             end
             for _, tb in ipairs(window._tabs) do tb._paint() end
             redrawSprites()
+            idleFace, blinkFace, happyFace = t.faces[1], t.faces[2], t.faces[3]
+            heroIconTxt.Text = idleFace
             wallPattern = t.pattern
             for _, host in ipairs(patternHosts) do drawPattern(host) end
             refreshCards()
