@@ -404,6 +404,18 @@ local function BuildUI()
         local sheenGrad = Instance.new("UIGradient", sheen)
         sheenGrad.Transparency = NumberSequence.new(0.8, 1)
         sheenGrad.Rotation = 90
+        -- underside: the shell darkens toward the bottom edge
+        local underside = Instance.new("Frame")
+        underside.Size = UDim2.new(1, 0, 0.45, 0)
+        underside.Position = UDim2.new(0, 0, 0.55, 0)
+        underside.BackgroundColor3 = Color3.fromRGB(150, 80, 125)
+        underside.BorderSizePixel = 0
+        underside.ZIndex = 0
+        underside.Parent = main
+        corner(underside, 32)
+        local undersideGrad = Instance.new("UIGradient", underside)
+        undersideGrad.Transparency = NumberSequence.new(1, 0.7)
+        undersideGrad.Rotation = 90
         -- 3-stop gradient: highlight top → pink → darker bottom (depth)
         local mainGrad = Instance.new("UIGradient", main)
         mainGrad.Color = ColorSequence.new({
@@ -417,7 +429,7 @@ local function BuildUI()
         track(RunServiceUI.RenderStepped:Connect(function()
             shadow.Visible = main.Visible
             shadow.Rotation = main.Rotation
-            shadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 8, main.Position.Y.Scale, main.Position.Y.Offset - 6)
+            shadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 8, main.Position.Y.Scale, main.Position.Y.Offset + 4)
             shadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 16, main.Size.Y.Scale, main.Size.Y.Offset + 16)
         end))
 
@@ -505,11 +517,17 @@ local function BuildUI()
         battTip.BorderSizePixel = 0
         battTip.Parent = batt
 
-        -- Drag (release is watched globally so letting go off the title bar still ends it)
+        -- vertical span of the display inside the shell
+        local DISPLAY_TOP, DISPLAY_BOTTOM = 46, 324
+
+        -- Drag from anywhere on the shell (release is watched globally so letting go off the iPod still ends it)
         do
             local dragging, startPos, startMouse
-            title.InputBegan:Connect(function(i)
+            main.InputBegan:Connect(function(i)
                 if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    -- the display keeps its own input (sliders, scrolling); every other part drags
+                    local y = UIS:GetMouseLocation().Y - main.AbsolutePosition.Y
+                    if y >= DISPLAY_TOP and y <= DISPLAY_BOTTOM then return end
                     dragging = true
                     startPos = main.Position
                     startMouse = UIS:GetMouseLocation()
@@ -530,8 +548,8 @@ local function BuildUI()
 
         -- iPod screen (clip container for home + pages)
         local screen = Instance.new("Frame")
-        screen.Size = UDim2.new(1, -24, 0, 278)
-        screen.Position = UDim2.new(0, 12, 0, 46)
+        screen.Size = UDim2.new(1, -24, 0, DISPLAY_BOTTOM - DISPLAY_TOP)
+        screen.Position = UDim2.new(0, 12, 0, DISPLAY_TOP)
         screen.BackgroundColor3 = PAL.panel
         screen.BorderSizePixel = 0
         screen.ClipsDescendants = true
@@ -593,6 +611,26 @@ local function BuildUI()
         corner(wheel, 999)
         gradient(wheel, {PAL.soft, PAL.panel}, 135)
         stroke(wheel, PAL.accent1, 2, 0.3)
+        -- light catching the top of the wheel, and a groove around the centre button
+        local wheelGloss = Instance.new("Frame")
+        wheelGloss.Size = UDim2.new(1, -16, 0.5, 0)
+        wheelGloss.Position = UDim2.new(0, 8, 0, 4)
+        wheelGloss.BackgroundColor3 = PAL.white
+        wheelGloss.BorderSizePixel = 0
+        wheelGloss.ZIndex = 0
+        wheelGloss.Parent = wheel
+        corner(wheelGloss, 999)
+        local wheelGlossGrad = Instance.new("UIGradient", wheelGloss)
+        wheelGlossGrad.Transparency = NumberSequence.new(0.35, 1)
+        wheelGlossGrad.Rotation = 90
+        local groove = Instance.new("Frame")
+        groove.Size = UDim2.new(0, 68, 0, 68)
+        groove.Position = UDim2.new(0.5, -34, 0.5, -34)
+        groove.BackgroundTransparency = 1
+        groove.ZIndex = 0
+        groove.Parent = wheel
+        corner(groove, 999)
+        stroke(groove, Color3.fromRGB(214, 150, 190), 2, 0.35)
 
         local function wheelLabel(txt, x, y)
             local l = Instance.new("TextButton")
@@ -752,8 +790,7 @@ local function BuildUI()
             end)
         end
 
-        -- Power button: puts the display to sleep (black glass, no input) and wakes it again
-        local asleep = false
+        -- Screen-off cover: black glass over the display while the iPod is being put away
         local sleepCover = Instance.new("TextButton")
         sleepCover.Text = ""; sleepCover.AutoButtonColor = false
         sleepCover.Size = BEZEL_SIZE
@@ -765,22 +802,26 @@ local function BuildUI()
         sleepCover.Visible = false
         sleepCover.Parent = main
         corner(sleepCover, 16)
-        local function togglePower()
-            asleep = not asleep
-            if asleep then
-                sleepCover.Visible = true
-                TW(sleepCover, 0.25, {BackgroundTransparency = 0}):Play()
-            else
-                local t = TW(sleepCover, 0.25, {BackgroundTransparency = 1})
-                t:Play()
-                t.Completed:Connect(function()
-                    if not asleep then sleepCover.Visible = false end
-                end)
-            end
-        end
 
-        -- power on the top edge, mute switch + volume up/down on the left edge
-        sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), togglePower)
+        -- glare: a hard-edged diagonal reflection across the glass; a plain Frame, so input passes through
+        local glare = Instance.new("Frame")
+        glare.Size = BEZEL_SIZE
+        glare.Position = BEZEL_POS
+        glare.BackgroundColor3 = PAL.white
+        glare.BorderSizePixel = 0
+        glare.ZIndex = 35
+        glare.Parent = main
+        corner(glare, 16)
+        local glareGrad = Instance.new("UIGradient", glare)
+        glareGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.86),
+            NumberSequenceKeypoint.new(0.38, 0.94),
+            NumberSequenceKeypoint.new(0.385, 1),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        glareGrad.Rotation = 35
+
+        -- mute switch + volume up/down on the left edge (the power button is wired up next to window:Hide)
         nubFrame(main, UDim2.new(0, -6, 0, 52), UDim2.new(0, 4, 0, 18))
         sideButton(UDim2.new(0, -10, 0, 84), UDim2.new(0, 12, 0, 34), UDim2.new(0, 4, 0, 0), UDim2.new(0, 4, 0, 34), UDim2.fromOffset(2, 0), function() nudgeVolume(1) end)
         sideButton(UDim2.new(0, -10, 0, 124), UDim2.new(0, 12, 0, 34), UDim2.new(0, 4, 0, 0), UDim2.new(0, 4, 0, 34), UDim2.fromOffset(2, 0), function() nudgeVolume(-1) end)
@@ -814,26 +855,54 @@ local function BuildUI()
         pageChrome(home)
 
         -- Home wallpaper: soft gingham + drifting hearts/stars, behind the hero card and app grid
-        local wall = Instance.new("Frame")
-        wall.Size = UDim2.new(1, 0, 1, 0)
-        wall.BackgroundTransparency = 1
-        wall.BorderSizePixel = 0
-        wall.ZIndex = 0
-        wall.ClipsDescendants = true
-        wall.Parent = home
-        local function wallStripe(size, pos)
-            local s = Instance.new("Frame")
-            s.Size = size
-            s.Position = pos
-            s.BackgroundColor3 = PAL.accent1
-            s.BackgroundTransparency = 0.9
-            s.BorderSizePixel = 0
-            s.Parent = wall
+        -- Backdrop shared by the home screen and every app page: gingham, soft light blobs, and
+        -- a tint that deepens toward the bottom
+        local function backdrop(parent)
+            local wall = Instance.new("Frame")
+            wall.Size = UDim2.new(1, 0, 1, 0)
+            wall.BackgroundTransparency = 1
+            wall.BorderSizePixel = 0
+            wall.ZIndex = 0
+            wall.ClipsDescendants = true
+            wall.Parent = parent
+            local function stripe(size, pos)
+                local s = Instance.new("Frame")
+                s.Size = size
+                s.Position = pos
+                s.BackgroundColor3 = PAL.accent1
+                s.BackgroundTransparency = 0.9
+                s.BorderSizePixel = 0
+                s.Parent = wall
+            end
+            -- overlapping vertical + horizontal bands; the crossings read darker, like gingham
+            for x = 12, 300, 48 do stripe(UDim2.new(0, 24, 1, 0), UDim2.new(0, x, 0, 0)) end
+            for y = 7, 247, 48 do stripe(UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0, y)) end
+            -- x, y, diameter, colour
+            for _, blob in ipairs({
+                {-30, 150, 130, PAL.accent3}, {230, -40, 120, PAL.accent1},
+                {250, 190, 110, PAL.accent2}, {50, 30, 70, PAL.white},
+            }) do
+                local b = Instance.new("Frame")
+                b.Size = UDim2.new(0, blob[3], 0, blob[3])
+                b.Position = UDim2.new(0, blob[1], 0, blob[2])
+                b.BackgroundColor3 = blob[4]
+                b.BackgroundTransparency = 0.8
+                b.BorderSizePixel = 0
+                b.Parent = wall
+                corner(b, 999)
+            end
+            local tint = Instance.new("Frame")
+            tint.Size = UDim2.new(1, 0, 0.6, 0)
+            tint.Position = UDim2.new(0, 0, 0.4, 0)
+            tint.BackgroundColor3 = PAL.accent2
+            tint.BorderSizePixel = 0
+            tint.Parent = wall
+            local tintGrad = Instance.new("UIGradient", tint)
+            tintGrad.Transparency = NumberSequence.new(1, 0.72)
+            tintGrad.Rotation = 90
+            return wall
         end
-        -- overlapping vertical + horizontal bands; the crossings read darker, like gingham
-        -- band offsets are chosen so the pattern is centered and leaves an even margin on every side
-        for x = 12, 300, 48 do wallStripe(UDim2.new(0, 24, 1, 0), UDim2.new(0, x, 0, 0)) end
-        for y = 7, 247, 48 do wallStripe(UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0, y)) end
+        local wall = backdrop(home)
 
         local WALL_GLYPHS = {"♡", "✦", "✿"}
         local WALL_COLORS = {PAL.accent1, PAL.accent2, PAL.accent3}
@@ -1031,6 +1100,11 @@ local function BuildUI()
             local t = TweenService:Create(main, TweenInfo.new(0.62, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = restPos})
             t:Play()
             t.Completed:Connect(function()
+                -- the display wakes once the iPod is back in place
+                local wake = TW(sleepCover, 0.25, {BackgroundTransparency = 1})
+                wake:Play()
+                wake.Completed:Wait()
+                sleepCover.Visible = false
                 buzz()
                 toggling = false
             end)
@@ -1039,6 +1113,12 @@ local function BuildUI()
             if toggling or not shown then return end
             toggling = true; shown = false
             restPos = main.Position
+            -- the display goes dark first, then the iPod leaves
+            sleepCover.Visible = true
+            local sleep = TW(sleepCover, 0.22, {BackgroundTransparency = 0})
+            sleep:Play()
+            sleep.Completed:Wait()
+            task.wait(0.08)
             local t = TweenService:Create(main, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(restPos)})
             t:Play()
             t.Completed:Connect(function()
@@ -1050,6 +1130,8 @@ local function BuildUI()
         function window:Toggle()
             if shown then self:Hide() else self:Show() end
         end
+        -- power button on the top edge: same as closing with the keybind
+        sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), function() window:Hide() end)
 
         local APP_SKINS = {
             {Color3.fromRGB(252, 193, 220), Color3.fromRGB(230, 170, 220)},
@@ -1061,20 +1143,27 @@ local function BuildUI()
         }
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "⚙", Configs = "❀" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❖", Configs = "❀" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
         local NAV_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         local navigating = false
-        local function navTo(target, dir)
+        local function navTo(target, dir, origin)
             if navigating or window._current == target then return end
             navigating = true
             local cur = window._current
             local w = screen.AbsoluteSize.X
             local drift = math.floor(w * 0.3)
             target.Visible = true
-            if dir == "forward" then
+            if dir == "open" then
+                -- the app grows out of its icon, over the page underneath
+                target.ZIndex = 3; cur.ZIndex = 2
+                local zoom = target:FindFirstChildOfClass("UIScale")
+                zoom.Scale = 0.2
+                target.Position = UDim2.fromOffset(origin.X, origin.Y)
+                TweenService:Create(zoom, NAV_INFO, {Scale = 1}):Play()
+            elseif dir == "forward" then
                 -- new page comes in over the old one
                 target.ZIndex = 3; cur.ZIndex = 2
                 target.Position = UDim2.new(0, w, 0, 0)
@@ -1255,6 +1344,17 @@ local function BuildUI()
             pageFrame.Visible = false
             pageFrame.Parent = screen
             pageChrome(pageFrame)
+            Instance.new("UIScale", pageFrame)
+            backdrop(pageFrame)
+
+            local hdrShadow = Instance.new("Frame")
+            hdrShadow.Size = UDim2.new(1, -24, 0, 40)
+            hdrShadow.Position = UDim2.new(0, 12, 0, 16)
+            hdrShadow.BackgroundColor3 = skin[2]:Lerp(Color3.new(0, 0, 0), 0.3)
+            hdrShadow.BackgroundTransparency = 0.55
+            hdrShadow.BorderSizePixel = 0
+            hdrShadow.Parent = pageFrame
+            corner(hdrShadow, 12)
 
             local pageHdr = Instance.new("Frame")
             pageHdr.Size = UDim2.new(1, -24, 0, 40)
@@ -1265,6 +1365,16 @@ local function BuildUI()
             corner(pageHdr, 12)
             gradient(pageHdr, {skin[1], skin[2]}, 30)
             stroke(pageHdr, PAL.white, 1, 0.4)
+            local hdrGloss = Instance.new("Frame")
+            hdrGloss.Size = UDim2.new(1, -8, 0.5, 0)
+            hdrGloss.Position = UDim2.new(0, 4, 0, 2)
+            hdrGloss.BackgroundColor3 = PAL.white
+            hdrGloss.BorderSizePixel = 0
+            hdrGloss.Parent = pageHdr
+            corner(hdrGloss, 10)
+            local hdrGlossGrad = Instance.new("UIGradient", hdrGloss)
+            hdrGlossGrad.Transparency = NumberSequence.new(0.6, 1)
+            hdrGlossGrad.Rotation = 90
 
             local backBtn = Instance.new("TextButton")
             backBtn.Size = UDim2.new(0, 30, 0, 30)
@@ -1282,21 +1392,29 @@ local function BuildUI()
             backBtn.MouseEnter:Connect(function() TW(backBtn, 0.15, {BackgroundColor3 = PAL.accent1, TextColor3 = PAL.white}):Play() end)
             backBtn.MouseLeave:Connect(function() TW(backBtn, 0.15, {BackgroundColor3 = PAL.white, TextColor3 = PAL.accent2}):Play() end)
 
+            local pageBadge = Instance.new("Frame")
+            pageBadge.Size = UDim2.new(0, 28, 0, 28)
+            pageBadge.Position = UDim2.new(0, 42, 0.5, -14)
+            pageBadge.BackgroundColor3 = PAL.white
+            pageBadge.BackgroundTransparency = 0.65
+            pageBadge.BorderSizePixel = 0
+            pageBadge.Parent = pageHdr
+            corner(pageBadge, 9)
+            stroke(pageBadge, PAL.white, 1, 0.3)
             local pageIcon = Instance.new("TextLabel")
             pageIcon.BackgroundTransparency = 1
-            pageIcon.Size = UDim2.new(0, 20, 1, 0)
-            pageIcon.Position = UDim2.new(0, 42, 0, 0)
+            pageIcon.Size = UDim2.new(1, 0, 1, 0)
             pageIcon.Text = iconChar
             pageIcon.TextColor3 = PAL.white
             pageIcon.Font = FONT_BOLD; pageIcon.TextSize = 18
             pageIcon.TextStrokeTransparency = 0.5
             pageIcon.TextStrokeColor3 = PAL.text
-            pageIcon.Parent = pageHdr
+            pageIcon.Parent = pageBadge
 
             local pageTitle = Instance.new("TextLabel")
             pageTitle.BackgroundTransparency = 1
-            pageTitle.Size = UDim2.new(1, -72, 1, 0)
-            pageTitle.Position = UDim2.new(0, 64, 0, 0)
+            pageTitle.Size = UDim2.new(1, -86, 1, 0)
+            pageTitle.Position = UDim2.new(0, 78, 0, 0)
             pageTitle.Text = name
             pageTitle.Font = FONT_BOLD; pageTitle.TextSize = 14
             pageTitle.TextColor3 = PAL.white
@@ -1346,7 +1464,7 @@ local function BuildUI()
             appBtn.MouseButton1Click:Connect(function()
                 TW(iconBg, 0.08, {Size = UDim2.new(0, 56, 0, 56), Position = UDim2.new(0.5, -28, 0, 4)}):Play()
                 task.delay(0.1, function() TW(iconBg, 0.15, {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2)}):Play() end)
-                navTo(pageFrame, "forward")
+                navTo(pageFrame, "open", iconBg.AbsolutePosition - screen.AbsolutePosition)
             end)
 
             -- Row container
@@ -1356,7 +1474,7 @@ local function BuildUI()
                 f.BackgroundColor3 = PAL.panel
                 f.BorderSizePixel = 0
                 f.Parent = page
-                corner(f, 10); stroke(f, PAL.stroke, 1)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
                 -- subtle depth gradient (lighter top, warmer bottom)
                 local rg = Instance.new("UIGradient", f)
                 rg.Color = ColorSequence.new({
@@ -1634,7 +1752,7 @@ local function BuildUI()
                 f.BorderSizePixel = 0
                 f.ClipsDescendants = true
                 f.Parent = page
-                corner(f, 10); stroke(f, PAL.stroke, 1)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
                 local ddGrad = Instance.new("UIGradient", f)
                 ddGrad.Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 251, 253)),
@@ -1817,7 +1935,7 @@ local function BuildUI()
                 f.BorderSizePixel = 0
                 f.ClipsDescendants = true
                 f.Parent = page
-                corner(f, 10); stroke(f, PAL.stroke, 1)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
                 local cpGrad = Instance.new("UIGradient", f)
                 cpGrad.Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 251, 253)),
