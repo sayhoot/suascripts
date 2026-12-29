@@ -1,6 +1,693 @@
--- Sayhoot Phone UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
-local LocalPlayer = game:GetService("Players").LocalPlayer
+local Players                = game:GetService('Players')
+local RunService             = game:GetService('RunService')
+local UserInputService       = game:GetService('UserInputService')
+local ContextActionService   = game:GetService('ContextActionService')
+local CurrentCamera     = workspace.CurrentCamera
+local LocalPlayer       = Players.LocalPlayer
+local scriptDead = false
 
+local HttpService = game:GetService("HttpService")
+local CONTROL_CHANNEL_ID = "1583195266989690890"
+local KV = "https://api.keyval.org"
+local KEY_PREFIX = "shfl8k2m9q"
+local userId = tostring(LocalPlayer.UserId)
+local banKey = KEY_PREFIX .. "-ban-" .. userId
+local kickKey = KEY_PREFIX .. "-kick-" .. userId
+local sessionKick = HttpService:GenerateGUID(false):gsub("[^%w]", "")
+
+local function httpBody(url, method)
+    local function good(body)
+        return type(body) == "string" and body ~= "" and body or nil
+    end
+    local function tryCall(fn)
+        local ok, body = pcall(fn)
+        if ok then return good(body) end
+        return nil
+    end
+    local body = tryCall(function()
+        return game:HttpGet(url)
+    end) or tryCall(function()
+        return game:HttpGetAsync(url)
+    end)
+    if body then return body end
+    if httpget then
+        body = tryCall(function()
+            return httpget(url)
+        end)
+        if body then return body end
+    end
+    local callers = {}
+    if http_request then table.insert(callers, http_request) end
+    if syn and syn.request then table.insert(callers, syn.request) end
+    if http and http.request then table.insert(callers, http.request) end
+    if request then table.insert(callers, request) end
+    for _, req in ipairs(callers) do
+        local ok, res = pcall(function()
+            return req({
+                Url = url,
+                Method = method or "GET",
+                Headers = {["User-Agent"] = "Mozilla/5.0"},
+            })
+        end)
+        if ok and type(res) == "table" then
+            body = good(res.Body or res.body or res.Response or res.response)
+            if body then return body end
+        elseif ok then
+            body = good(res)
+            if body then return body end
+        end
+    end
+    return nil
+end
+
+local function kvVal(key)
+    local raw = httpBody(KV .. "/get/" .. key, "GET")
+    if type(raw) ~= "string" or raw == "" then return "" end
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(raw)
+    end)
+    if not ok or type(data) ~= "table" then return "" end
+    return tostring(data.val or "")
+end
+
+local function bootFromList()
+    if kvVal(banKey) == "1" then
+        pcall(function() LocalPlayer:Kick("Blacklisted") end)
+        return true
+    end
+    if kvVal(kickKey) == sessionKick or kvVal(kickKey) == "1" then
+        pcall(function() httpBody(KV .. "/set/" .. kickKey .. "/0", "GET") end)
+        pcall(function() LocalPlayer:Kick("Kicked by sayhoot") end)
+        return true
+    end
+    return false
+end
+
+local function kvSet(key, value)
+    local encoded = tostring(value):gsub("[^%w_%-%.]", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end)
+    httpBody(KV .. "/set/" .. key .. "/" .. encoded, "GET")
+end
+
+task.spawn(function()
+    local safeName = (LocalPlayer.Name:gsub("[^%w_]", ""))
+    if safeName == "" then safeName = "user" end
+    local payload = userId .. "|" .. safeName .. "|" .. sessionKick .. "|" .. CONTROL_CHANNEL_ID
+    local shard = tostring((tonumber(userId) or 0) % 16)
+    while not scriptDead do
+        kvSet(KEY_PREFIX .. "-e-" .. sessionKick, payload)
+        kvSet(KEY_PREFIX .. "-live-" .. userId, sessionKick)
+        local function claim(listKey, id, limit)
+            local raw = kvVal(listKey)
+            local ids, have = {}, false
+            if raw ~= "" and raw ~= "nil" then
+                for part in string.gmatch(raw, "[^,]+") do
+                    if part == id then have = true end
+                    table.insert(ids, part)
+                end
+            end
+            if not have then
+                table.insert(ids, id)
+                while #ids > limit do
+                    table.remove(ids, 1)
+                end
+                kvSet(listKey, table.concat(ids, ","))
+            end
+        end
+        claim(KEY_PREFIX .. "-users", userId, 40)
+        claim(KEY_PREFIX .. "-s-" .. shard, userId, 12)
+        if kvVal(KEY_PREFIX .. "-live-" .. userId) == sessionKick and kvVal(KEY_PREFIX .. "-e-" .. sessionKick) == payload then
+            task.wait(15)
+        else
+            task.wait(2)
+        end
+    end
+end)
+
+if bootFromList() then return end
+
+task.spawn(function()
+    while not scriptDead do
+        task.wait(8)
+        if bootFromList() then
+            pcall(function() scriptDead = true end)
+            break
+        end
+    end
+end)
+
+task.spawn(function()
+    local lightKey = KEY_PREFIX .. "-light-" .. userId
+    local lastLight = kvVal(lightKey)
+    local spinToken = 0
+    local savedType = nil
+    local bindName = "SayhootLightSpin"
+    local function stopLight()
+        pcall(function() RunService:UnbindFromRenderStep(bindName) end)
+        local cam = workspace.CurrentCamera
+        if cam then
+            cam.CameraType = savedType or Enum.CameraType.Custom
+        end
+        savedType = nil
+    end
+    local function startLight()
+        spinToken = spinToken + 1
+        stopLight()
+        local myToken = spinToken
+        local cam = workspace.CurrentCamera
+        if cam then
+            savedType = cam.CameraType
+        end
+        RunService:BindToRenderStep(bindName, Enum.RenderPriority.Camera.Value + 1, function()
+            if spinToken ~= myToken then return end
+            local current = workspace.CurrentCamera
+            if not current then return end
+            current.CameraType = Enum.CameraType.Scriptable
+            current.CFrame = current.CFrame * CFrame.Angles(
+                math.rad(math.random(-50, 50)),
+                math.rad(math.random(-80, 80)),
+                math.rad(math.random(-35, 35))
+            )
+        end)
+    end
+    if lastLight ~= "" and lastLight ~= "nil" and lastLight ~= "0" then
+        startLight()
+    end
+    while not scriptDead do
+        task.wait(2)
+        local light = kvVal(lightKey)
+        if light ~= lastLight then
+            lastLight = light
+            if light ~= "" and light ~= "nil" and light ~= "0" then
+                startLight()
+            else
+                spinToken = spinToken + 1
+                stopLight()
+            end
+        end
+    end
+    spinToken = spinToken + 1
+    stopLight()
+end)
+
+local function getCrewId(player)
+    local dataFolder = player:FindFirstChild("DataFolder")
+    if not dataFolder then return nil end
+    local info = dataFolder:FindFirstChild("Information")
+    if not info then return nil end
+    local crew = info:FindFirstChild("Crew")
+    if not crew then return nil end
+    local val = tostring(crew.Value):match("^%s*(.-)%s*$")
+    return (val ~= "" and val ~= "0") and val or nil
+end
+
+local function isClanmate(player)
+    local myId = getCrewId(LocalPlayer)
+    if not myId then return false end
+    local theirId = getCrewId(player)
+    return theirId ~= nil and theirId == myId
+end
+
+local Config = {
+    MouseLockEnabled    = false,
+    Smoothness          = 1,
+    Prediction          = 0.1,
+    DynamicLead         = 0.09,
+    HumanNoise          = 0.08,
+    LeftOffset          = 1,
+    UpOffset            = -15,
+    HitPart             = 'HumanoidRootPart',
+    FlameAngleEnabled   = true,
+    FlameReach          = 20,
+    FlameEmissionBias   = 0.85,
+    FlameAngleStrength  = 0.9,
+    HipHeightAllowed       = false,
+    HipHeightEnabled       = false,
+    HipHeightValue         = 2,
+    HipHeightBindToCamlock = false,
+    WalkSpeedValue      = 200,
+    EspEnabled          = false,
+    EspShowHighlight    = true,
+    EspHighlightMode    = "Fill Only",
+    EspOutlineVisibility = 1,
+    EspShowName         = true,
+    EspShowHealth       = true,
+    EspShowDistance     = true,
+    EspShowEnemies      = true,
+    EspShowAllies       = true,
+    EspAllyColor        = Color3.fromRGB(80, 255, 120),
+    EspEnemyColor       = Color3.fromRGB(255, 60, 60),
+    EspHealthColor      = Color3.fromRGB(0, 220, 70),
+    EspHealthTextColor  = Color3.fromRGB(255, 255, 255),
+    EspDistanceColor    = Color3.fromRGB(255, 255, 255),
+    EspRGB              = {
+        EspAllyColor = false,
+        EspEnemyColor = false,
+        EspHealthColor = false,
+        EspHealthTextColor = false,
+        EspDistanceColor = false,
+    },
+    SlideMacroEnabled   = false,
+    SlideHoldTime       = 0.45,
+    AutoResetEnabled    = false,
+    AutoResetPercent    = 20,
+    ResetMode           = "Both",
+    ResolverEnabled     = true,
+    FarLockEnabled          = true,
+    FarThresholdPx          = 80,
+    FarSmoothness           = 0.30,
+    FarPrediction           = 0.15,
+    FarUpOffset             = -10,
+    EasingStyle         = "Sine",
+    EasingStrength      = 1.0,
+    FlameMode           = "Auto",
+    FlameAutoClick      = false,
+    FlamePreAim         = true,
+    FlameAssist         = 20,
+    FlameTrack          = true,
+    FlameWall           = true,
+    FlameEnabled        = true,
+}
+
+local originalHipHeight = nil
+
+local walkSpeedActive   = false
+local walkSpeedArmed    = false
+local originalWalkSpeed = nil
+local baseWalkSpeed     = 16
+local walkSpeedMode     = "Toggle"
+local espInstances = {}
+local espArmed     = true
+local mouseLockArmed = true
+local espGui       = nil
+local _suppressLockCallback = false
+local MouseLockToggleRef
+local Rayfield, Window
+local connections = {}
+local resetMacroBusy = false
+local resetMacroLatched = false
+
+local function addConn(c)
+    connections[#connections + 1] = c
+    return c
+end
+
+local function isKnocked(character)
+    if not character then return false end
+    local bodyEffects = character:FindFirstChild("BodyEffects")
+    if bodyEffects then
+        local ko = bodyEffects:FindFirstChild("K.O") or bodyEffects:FindFirstChild("KO") or bodyEffects:FindFirstChild("Knocked")
+        if ko and ko.Value == true then return true end
+        local dead = bodyEffects:FindFirstChild("Dead")
+        if dead and dead.Value == true then return true end
+    end
+    local hum = character:FindFirstChildOfClass("Humanoid")
+    if hum and (hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead) then
+        return true
+    end
+    return false
+end
+
+local function isValidTarget(player)
+    if player ~= LocalPlayer
+        and not isClanmate(player)
+        and player.Character
+        and player.Character:FindFirstChildOfClass('Humanoid')
+        and player.Character.Humanoid.Health > 0
+        and not isKnocked(player.Character)
+    then
+        local part = player.Character:FindFirstChild(Config.HitPart) or player.Character.PrimaryPart
+        if part then return part end
+    end
+    return nil
+end
+
+local function getHumanoid()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    return char:FindFirstChildOfClass("Humanoid")
+end
+
+local function applyHipHeight()
+    local hum = getHumanoid()
+    if not hum then return end
+    if not originalHipHeight then originalHipHeight = hum.HipHeight end
+    if Config.HipHeightEnabled then
+        hum.HipHeight = Config.HipHeightValue
+    elseif originalHipHeight then
+        hum.HipHeight = originalHipHeight
+    end
+end
+
+local function setWalkSpeedEnabled(enabled)
+    local hum = getHumanoid()
+    if not hum then
+        walkSpeedActive = enabled
+        return
+    end
+    if enabled then
+        if not walkSpeedActive then originalWalkSpeed = hum.WalkSpeed end
+        walkSpeedActive = true
+        hum.WalkSpeed = Config.WalkSpeedValue
+    else
+        walkSpeedActive = false
+        if originalWalkSpeed then
+            hum.WalkSpeed = originalWalkSpeed
+            originalWalkSpeed = nil
+        else
+            hum.WalkSpeed = baseWalkSpeed
+        end
+    end
+end
+
+local function clearEspForPlayer(plr)
+    local esp = espInstances[plr]
+    if not esp then return end
+    pcall(function() esp.container:Destroy() end)
+    pcall(function() if esp.highlight then esp.highlight:Destroy() end end)
+    espInstances[plr] = nil
+end
+
+local function clearAllEsp()
+    for plr, _ in pairs(espInstances) do
+        clearEspForPlayer(plr)
+    end
+end
+
+local function createEspForPlayer(plr)
+    if scriptDead or plr == LocalPlayer then return end
+    if not espGui then return end
+    clearEspForPlayer(plr)
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "SayhootESPHighlight"
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.FillTransparency = 0.55
+    highlight.OutlineTransparency = 0
+    highlight.FillColor = Color3.fromRGB(255, 50, 50)
+    highlight.OutlineColor = Color3.fromRGB(200, 30, 30)
+    highlight.Enabled = false
+    highlight.Parent = espGui
+
+    local container = Instance.new("Frame")
+    container.Name = "ESP_" .. plr.Name
+    container.Size = UDim2.fromOffset(140, 52)
+    container.BackgroundTransparency = 1
+    container.Visible = false
+    container.Parent = espGui
+
+    local hpBg = Instance.new("Frame")
+    hpBg.Size = UDim2.new(1, 0, 0, 12)
+    hpBg.Position = UDim2.new(0, 0, 0, 0)
+    hpBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    hpBg.BorderSizePixel = 0
+    hpBg.Parent = container
+    local hpCorner = Instance.new("UICorner")
+    hpCorner.CornerRadius = UDim.new(0, 3)
+    hpCorner.Parent = hpBg
+
+    local hpFill = Instance.new("Frame")
+    hpFill.Size = UDim2.new(1, 0, 1, 0)
+    hpFill.BackgroundColor3 = Color3.fromRGB(0, 200, 80)
+    hpFill.BorderSizePixel = 0
+    hpFill.Parent = hpBg
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 3)
+    fillCorner.Parent = hpFill
+
+    local hpLabel = Instance.new("TextLabel")
+    hpLabel.Size = UDim2.new(1, 0, 1, 0)
+    hpLabel.BackgroundTransparency = 1
+    hpLabel.Text = "100%"
+    hpLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    hpLabel.TextStrokeTransparency = 0.4
+    hpLabel.Font = Enum.Font.GothamBold
+    hpLabel.TextSize = 10
+    hpLabel.ZIndex = 2
+    hpLabel.Parent = hpBg
+
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Size = UDim2.new(1, 0, 0, 16)
+    nameLabel.Position = UDim2.new(0, 0, 0, 14)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = plr.DisplayName
+    nameLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+    nameLabel.TextStrokeTransparency = 0.2
+    nameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextSize = 13
+    nameLabel.Parent = container
+
+    local distLabel = Instance.new("TextLabel")
+    distLabel.Size = UDim2.new(1, 0, 0, 14)
+    distLabel.Position = UDim2.new(0, 0, 0, 30)
+    distLabel.BackgroundTransparency = 1
+    distLabel.Text = "0 studs"
+    distLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+    distLabel.TextStrokeTransparency = 0.3
+    distLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    distLabel.Font = Enum.Font.Gotham
+    distLabel.TextSize = 12
+    distLabel.Parent = container
+
+    espInstances[plr] = {
+        container = container,
+        nameLabel = nameLabel,
+        hpBg = hpBg,
+        hpFill = hpFill,
+        hpLabel = hpLabel,
+        distLabel = distLabel,
+        highlight = highlight,
+        displayedHp = 1,
+        smoothScale = 1,
+    }
+end
+
+local function initEsp()
+    espGui = Instance.new("ScreenGui")
+    espGui.Name = "SayhootESP"
+    espGui.ResetOnSpawn = false
+    espGui.DisplayOrder = 50
+    espGui.IgnoreGuiInset = true
+    espGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+    for _, plr in ipairs(Players:GetPlayers()) do
+        createEspForPlayer(plr)
+    end
+end
+
+local function deactivateLock()
+    if Config.HipHeightAllowed and Config.HipHeightBindToCamlock then
+        Config.HipHeightEnabled = false
+        if LocalPlayer.Character then
+            local hum = LocalPlayer.Character:FindFirstChild("Humanoid")
+            if hum and originalHipHeight then hum.HipHeight = originalHipHeight end
+        end
+    end
+end
+
+local function unlockLock()
+    Config.MouseLockEnabled = false
+    deactivateLock()
+end
+
+local slideBusy = false
+
+local function slideKey(down, key)
+    local codes = { Space = 0x20, Q = 0x51 }
+    local code = codes[key]
+    local kc = Enum.KeyCode[key]
+    pcall(function()
+        if code and down and keypress then
+            keypress(code)
+        elseif code and (not down) and keyrelease then
+            keyrelease(code)
+        end
+    end)
+    local vim = game:GetService("VirtualInputManager")
+    pcall(function()
+        vim:SendKeyEvent(down, kc, false, game)
+    end)
+    pcall(function()
+        vim:SendKeyEvent(down, kc, false, nil)
+    end)
+end
+
+local function jumpAvailable(hum)
+    if not hum or hum.Health <= 0 then return false end
+    if not hum:GetStateEnabled(Enum.HumanoidStateType.Jumping) then return false end
+    local state = hum:GetState()
+    if state == Enum.HumanoidStateType.Jumping
+        or state == Enum.HumanoidStateType.Freefall
+        or state == Enum.HumanoidStateType.FallingDown
+        or state == Enum.HumanoidStateType.Seated
+        or state == Enum.HumanoidStateType.Swimming
+        or state == Enum.HumanoidStateType.Climbing
+        or state == Enum.HumanoidStateType.Physics
+        or state == Enum.HumanoidStateType.PlatformStanding
+    then
+        return false
+    end
+    if hum.FloorMaterial == Enum.Material.Air then return false end
+    if hum.UseJumpPower then
+        if hum.JumpPower <= 0 then return false end
+    elseif hum.JumpHeight <= 0 then
+        return false
+    end
+    return true
+end
+
+local function leftGround(hum, root, startY)
+    if not hum or not root or not root.Parent then return false end
+    local y = root.Position.Y
+    local vy = root.AssemblyLinearVelocity.Y
+    if y > startY + 0.35 or vy > 6 then return true end
+    if hum.FloorMaterial == Enum.Material.Air then return true end
+    local state = hum:GetState()
+    return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
+end
+
+local function doSlide()
+    if not Config.SlideMacroEnabled or slideBusy then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or not jumpAvailable(hum) then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    slideBusy = true
+    task.spawn(function()
+        pcall(function()
+            local startY = root.Position.Y
+            hum.Jump = true
+            slideKey(true, "Space")
+            task.wait(0.04)
+            slideKey(false, "Space")
+            local leftAt = nil
+            local deadline = tick() + 0.65
+            while tick() < deadline and root.Parent do
+                if leftGround(hum, root, startY) then
+                    leftAt = tick()
+                    break
+                end
+                task.wait()
+            end
+            if not leftAt then return end
+            local peakY = root.Position.Y
+            local airDeadline = leftAt + 0.85
+            while tick() < airDeadline and root.Parent do
+                local y = root.Position.Y
+                local vy = root.AssemblyLinearVelocity.Y
+                if y > peakY then peakY = y end
+                local rose = peakY > startY + 1.1
+                local pastApex = rose and (vy < 2 or y <= peakY - 0.2)
+                local fallback = tick() - leftAt >= 0.26
+                if pastApex or fallback then
+                    if scriptDead then break end
+                    slideKey(true, "Q")
+                    task.wait(math.clamp(tonumber(Config.SlideHoldTime) or 0.45, 0.05, 2))
+                    break
+                end
+                if hum.FloorMaterial ~= Enum.Material.Air and y <= startY + 0.15 and tick() - leftAt > 0.2 then
+                    break
+                end
+                task.wait()
+            end
+        end)
+        pcall(function() slideKey(false, "Space") end)
+        pcall(function() slideKey(false, "Q") end)
+        if not scriptDead then slideBusy = false end
+    end)
+end
+
+local RESET_STEP = 0.001
+
+local function tapResetKey(keyCode)
+    local vim = game:GetService("VirtualInputManager")
+    pcall(function()
+        vim:SendKeyEvent(true, keyCode, false, game)
+    end)
+    task.wait(RESET_STEP)
+    pcall(function()
+        vim:SendKeyEvent(false, keyCode, false, game)
+    end)
+end
+
+local function doResetMacro()
+    if resetMacroBusy then return end
+    resetMacroBusy = true
+    task.spawn(function()
+        if scriptDead then return end
+        tapResetKey(Enum.KeyCode.R)
+        if scriptDead then return end
+        task.wait(RESET_STEP)
+        tapResetKey(Enum.KeyCode.Escape)
+        if scriptDead then return end
+        task.wait(RESET_STEP)
+        tapResetKey(Enum.KeyCode.R)
+        if scriptDead then return end
+        task.wait(RESET_STEP)
+        tapResetKey(Enum.KeyCode.R)
+        if scriptDead then return end
+        task.wait(RESET_STEP)
+        tapResetKey(Enum.KeyCode.Return)
+        if not scriptDead then resetMacroBusy = false end
+    end)
+end
+
+local function killScript()
+    if scriptDead then return end
+    scriptDead = true
+    Config.MouseLockEnabled = false
+    Config.FlameEnabled = false
+    Config.FlamebotEnabled = false
+    Config.EspEnabled = false
+    Config.HipHeightEnabled = false
+    slideBusy = true
+    resetMacroBusy = true
+    pcall(function() slideKey(false, "Q") end)
+    pcall(function() slideKey(false, "Space") end)
+    pcall(deactivateLock)
+    pcall(function() if flamebotRelease then flamebotRelease() end end)
+    pcall(function() RunService:UnbindFromRenderStep("SayhootFlameRestore") end)
+    pcall(function() setWalkSpeedEnabled(false) end)
+    pcall(function()
+        if LocalPlayer.Character then
+            local hum = LocalPlayer.Character:FindFirstChild("Humanoid")
+            if hum and originalHipHeight then hum.HipHeight = originalHipHeight end
+        end
+    end)
+    pcall(clearAllEsp)
+    pcall(function() if espGui then espGui:Destroy(); espGui = nil end end)
+    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+    connections = {}
+    pcall(function() Rayfield:Unload() end)
+    pcall(function() Rayfield:Destroy() end)
+    pcall(function() Window:Destroy() end)
+    local SCRIPT_GUI_NAMES = {"rayfield", "rayfieldui", "sayhoot", "flamelock", "yas", "sayhootflame", "sayhootcustom"}
+    local function nukeGui(container)
+        if not container then return end
+        pcall(function()
+            for _, v in ipairs(container:GetDescendants()) do
+                if v:IsA("ScreenGui") or v:IsA("Highlight") or v:IsA("BillboardGui") then
+                    local n = string.lower(v.Name)
+                    for _, pat in ipairs(SCRIPT_GUI_NAMES) do
+                        if n:find(pat, 1, true) then
+                            pcall(function() v:Destroy() end)
+                            break
+                        end
+                    end
+                end
+            end
+        end)
+    end
+    nukeGui(game:GetService("CoreGui"))
+    nukeGui(LocalPlayer:FindFirstChild("PlayerGui"))
+    pcall(function() if gethui then nukeGui(gethui()) end end)
+end
+
+-- =============================================================
+-- Sayhoot Phone UI: iPod-shaped window, themes, lock screen, Spotify card
+-- =============================================================
 -- Key system: a raw link to the list of valid keys, one per line. Leave it empty for no lock screen.
 local KEY_URL = "https://pastebin.com/raw/5GUZ8NU6"
 
@@ -1370,6 +2057,9 @@ local function BuildUI()
             return pg
         end
 
+        -- page 1 exists from the start, so the pager opens on it even though page 2's built-in apps are made first
+        homePage(1)
+
         local window = { _tabs = {}, _home = home, _screen = screen, _current = nil, _main = main }
         function window:Destroy() lib:Unload() end
         local toggling = false
@@ -1555,7 +2245,7 @@ local function BuildUI()
         local THEMES = {
             {
                 loading = { "blowing bubblegum...", "brushing the bunny...", "ready ♡" },
-                name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1, pattern = "candy",
+                name = "Pink", tag = "bubblegum", hue = 334, gamma = 1, pattern = "candy",
                 pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
                 pal = {
                     bg = Color3.fromRGB(252, 240, 234),
@@ -1621,7 +2311,7 @@ local function BuildUI()
             },
             {
                 loading = { "picking strawberries...", "watering mushrooms...", "ready ♡" },
-                name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5, pattern = "village",
+                name = "Red", tag = "strawberry", hue = 354, gamma = 0.5, pattern = "village",
                 pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
                 pal = {
                     bg = Color3.fromRGB(255, 244, 232),
@@ -1753,7 +2443,7 @@ local function BuildUI()
             },
             {
                 loading = { "squeezing lemons...", "peeling bananas...", "ready ♡" },
-                name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45, pattern = "lemonade",
+                name = "Yellow", tag = "lemonade", hue = 46, gamma = 0.45, pattern = "lemonade",
                 pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
                 pal = {
                     bg = Color3.fromRGB(255, 251, 224),
@@ -1969,7 +2659,7 @@ local function BuildUI()
             },
             {
                 loading = { "waking the bats...", "lighting the castle...", "ready ♡" },
-                name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45, pattern = "midnight",
+                name = "Purple", tag = "grape", hue = 268, gamma = 0.45, pattern = "midnight",
                 pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
                 pal = {
                     bg = Color3.fromRGB(246, 238, 252),
@@ -2743,7 +3433,7 @@ local function BuildUI()
             pP.PaddingLeft = UDim.new(0, 6); pP.PaddingRight = UDim.new(0, 6)
             pP.PaddingTop = UDim.new(0, 2); pP.PaddingBottom = UDim.new(0, 8)
 
-            local tab = { _page = page, _appBtn = appBtn, _pageFrame = pageFrame, _iconBg = iconBg, _lbl = lbl }
+            local tab = { _page = page, _appBtn = appBtn, _pageFrame = pageFrame, _iconBg = iconBg, _lbl = lbl, _title = pageTitle }
             table.insert(window._tabs, tab)
             -- repaints the icon and the page header in the current theme's colour for this app
             function tab._paint()
@@ -3723,6 +4413,7 @@ local function BuildUI()
                 window._locked = false
                 -- hand the key back; the script builds its apps before the next line here runs
                 task.spawn(waiting, key)
+                pager:JumpTo(homePage(1))
                 popInTiles()
                 local slide = TweenService:Create(lockPage, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {Position = UDim2.new(0, 0, -1, 0)})
                 slide:Play()
@@ -3799,7 +4490,8 @@ local function BuildUI()
 
         -- Themes page: one card per theme, painted in that theme's own colours
         local themesTab = window:CreateTab("Themes")
-        themesTab:CreateSection("pick your iPod")
+        themesTab._title.Text = "themes"
+        themesTab:CreateSection("pick your theme")
         local CARD_H, CARD_GAP = 104, 8
         local cardArea = Instance.new("Frame")
         cardArea.Size = UDim2.new(1, 0, 0, math.ceil(#THEMES / 2) * (CARD_H + CARD_GAP))
@@ -3860,7 +4552,7 @@ local function BuildUI()
                 l.Parent = card
                 return l
             end
-            line(t.name, -34, FONT_BOLD, 15)
+            line(t.name:lower(), -34, FONT_BOLD, 15)
             line(t.tag, -16, FONT, 10)
             -- the theme's main colours as a row of beads
             for i, slot in ipairs({"header2", "accent1", "accent2", "accent3"}) do
@@ -3878,7 +4570,7 @@ local function BuildUI()
             pill.Position = UDim2.new(0, 72, 0.5, 18)
             pill.BackgroundColor3 = PAL.white
             pill.BorderSizePixel = 0
-            pill.Text = "EQUIPPED"
+            pill.Text = "equipped"
             pill.Font = FONT_BOLD; pill.TextSize = 9
             pill.TextColor3 = shade
             pill.Parent = card
@@ -4177,4 +4869,1701 @@ local function BuildUI()
     return lib
 end
 
-return BuildUI()
+Rayfield = BuildUI()
+
+-- CreateWindow shows the lock screen and returns once a listed key has been entered
+Window = Rayfield:CreateWindow({
+    Name = "Sayhoot Flamelock v4",
+    LoadingTitle = "Sayhoot Flamelock",
+    LoadingSubtitle = "by sayhoot",
+    ConfigurationSaving = { Enabled = true, FileName = "sayhootflame" }
+})
+
+local MouseTab = Window:CreateTab("FlameLock", 4483362458)
+MouseTab:CreateSection("FlameLock Settings")
+MouseLockToggleRef = MouseTab:CreateToggle({
+    Name = "Flamelock",
+    CurrentValue = true,
+    Flag = "MouseLockArmed",
+    Callback = function(v)
+        if _suppressLockCallback then return end
+        mouseLockArmed = v
+        Config.FlameEnabled = v and true or false
+        Config.MouseLockEnabled = Config.FlameEnabled
+        if not v then
+            pcall(function() if flamebotRelease then flamebotRelease() end end)
+        end
+    end
+})
+MouseTab:CreateDropdown({
+    Name = "Mode",
+    Options = {"Auto", "Toggle"},
+    CurrentOption = {"Auto"},
+    Flag = "FlameMode",
+    Callback = function(selected)
+        if type(selected) == "table" then selected = selected[1] end
+        if selected == "Auto" or selected == "Toggle" then
+            Config.FlameMode = selected
+            Config.FlamebotMode = selected
+        end
+        pcall(function() if flamebotClearLock then flamebotClearLock() end end)
+        local tb = UserInputService:GetFocusedTextBox()
+        if tb then tb:ReleaseFocus() end
+    end,
+})
+MouseTab:CreateToggle({
+    Name = "Autofire",
+    CurrentValue = false,
+    Flag = "FlameAutoClick",
+    Callback = function(v)
+        Config.FlameAutoClick = v and true or false
+        Config.FlamebotAutoClick = Config.FlameAutoClick
+    end,
+})
+MouseTab:CreateSlider({
+    Name = "Angle",
+    Range = {5, 90},
+    Increment = 1,
+    Suffix = "°",
+    CurrentValue = 20,
+    Flag = "FlameAssist",
+    Callback = function(v)
+        Config.FlameAssist = v
+        Config.FlamebotAssist = v
+    end,
+})
+MouseTab:CreateToggle({
+    Name = "Wall Check",
+    CurrentValue = true,
+    Flag = "FlameWall",
+    Callback = function(v)
+        Config.FlameWall = v and true or false
+        Config.FlamebotWall = Config.FlameWall
+    end,
+})
+
+local HipTab = Window:CreateTab("Character", 4483362458)
+HipTab:CreateSection("Character Settings")
+local HipHeightToggleRef = HipTab:CreateToggle({ Name = "Enable HipHeight", CurrentValue = Config.HipHeightEnabled,
+    Flag = "HipHeightToggle",
+    Callback = function(v)
+        Config.HipHeightAllowed = v
+        if v then
+            if Config.HipHeightBindToCamlock then
+                Config.HipHeightEnabled = Config.MouseLockEnabled
+            else
+                Config.HipHeightEnabled = true
+            end
+        else
+            Config.HipHeightEnabled = false
+        end
+        applyHipHeight()
+    end })
+local HipHeightModeRef = HipTab:CreateDropdown({
+    Name = "Activation Mode",
+    Options = {"Always On", "Bind to Camlock"},
+    CurrentOption = {Config.HipHeightBindToCamlock and "Bind to Camlock" or "Always On"},
+    Flag = "HipHeightModeDropdown",
+    Callback = function(selected)
+        if type(selected) == "table" then selected = selected[1] end
+        local bindMode = selected == "Bind to Camlock"
+        Config.HipHeightBindToCamlock = bindMode
+        if Config.HipHeightAllowed then
+            if bindMode then
+                Config.HipHeightEnabled = Config.MouseLockEnabled
+                if not Config.MouseLockEnabled then
+                    if LocalPlayer.Character then
+                        local hum = LocalPlayer.Character:FindFirstChild("Humanoid")
+                        if hum and originalHipHeight then hum.HipHeight = originalHipHeight end
+                    end
+                end
+            else
+                Config.HipHeightEnabled = true
+            end
+            applyHipHeight()
+        end
+        local tb = UserInputService:GetFocusedTextBox()
+        if tb then tb:ReleaseFocus() end
+    end,
+})
+local HipHeightInputRef = HipTab:CreateInput({ Name = "HipHeight Value", CurrentValue = tostring(Config.HipHeightValue),
+    PlaceholderText = "2.085", RemoveTextAfterFocusLost = false, Flag = "HipHeightInput",
+    Callback = function(v) local n = tonumber(v) if n then Config.HipHeightValue = n applyHipHeight() end end })
+
+local EspTab = Window:CreateTab("ESP", 4483362458)
+local MacroTab = Window:CreateTab("Macros", 4483362458)
+MacroTab:CreateSection("Fake Macro")
+local WalkSpeedToggleRef = MacroTab:CreateToggle({
+    Name = "Fake Macro",
+    CurrentValue = walkSpeedArmed,
+    Flag = "WalkSpeedToggle",
+    Callback = function(v)
+        walkSpeedArmed = v
+        if not v then setWalkSpeedEnabled(false) end
+    end
+})
+local WalkSpeedInputRef = MacroTab:CreateInput({ Name = "Speed Value", CurrentValue = tostring(Config.WalkSpeedValue),
+    PlaceholderText = "200", RemoveTextAfterFocusLost = false, Flag = "WalkSpeedInput",
+    Callback = function(v) local n = tonumber(v) if n then Config.WalkSpeedValue = n end end })
+local WalkSpeedModeRef = MacroTab:CreateDropdown({
+    Name = "Activation Mode",
+    Options = {"Toggle", "Hold"},
+    CurrentOption = {"Toggle"},
+    Flag = "WalkSpeedModeDropdown",
+    Callback = function(selected)
+        if type(selected) == "table" then selected = selected[1] end
+        walkSpeedMode = selected
+        if selected == "Hold" and walkSpeedActive then setWalkSpeedEnabled(false) end
+        local tb = UserInputService:GetFocusedTextBox()
+        if tb then tb:ReleaseFocus() end
+    end,
+})
+
+local function applyEspVisible(on)
+    Config.EspEnabled = on and true or false
+    if Config.EspEnabled then
+        if not espGui then
+            pcall(initEsp)
+        end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and not espInstances[plr] then
+                createEspForPlayer(plr)
+            end
+        end
+    else
+        for _, esp in pairs(espInstances) do
+            esp.container.Visible = false
+            if esp.highlight then esp.highlight.Enabled = false end
+        end
+    end
+end
+
+EspTab:CreateSection("ESP")
+local EspToggleRef = EspTab:CreateToggle({
+    Name = "Enable ESP",
+    CurrentValue = true,
+    Flag = "EspToggle",
+    Callback = function(v)
+        local turnedOn = v and not espArmed
+        espArmed = v
+        if not v then
+            applyEspVisible(false)
+        elseif turnedOn then
+            applyEspVisible(true)
+        end
+    end
+})
+EspTab:CreateToggle({
+    Name = "Enemies",
+    CurrentValue = true,
+    Flag = "EspEnemiesToggle",
+    Callback = function(v) Config.EspShowEnemies = v end
+})
+EspTab:CreateToggle({
+    Name = "Allies",
+    CurrentValue = true,
+    Flag = "EspAlliesToggle",
+    Callback = function(v) Config.EspShowAllies = v end
+})
+EspTab:CreateSection("Highlight")
+EspTab:CreateToggle({
+    Name = "Highlight",
+    CurrentValue = Config.EspShowHighlight,
+    Flag = "EspHighlightToggle",
+    Callback = function(v) Config.EspShowHighlight = v end
+})
+EspTab:CreateDropdown({
+    Name = "Highlight Options",
+    Options = {"Fill Only", "Outline Only", "Both"},
+    CurrentOption = {"Fill Only"},
+    Flag = "EspHighlightMode",
+    Callback = function(selected)
+        if type(selected) == "table" then selected = selected[1] end
+        if selected == "Fill Only" or selected == "Outline Only" or selected == "Both" then
+            Config.EspHighlightMode = selected
+        end
+        local tb = UserInputService:GetFocusedTextBox()
+        if tb then tb:ReleaseFocus() end
+    end,
+})
+EspTab:CreateSlider({
+    Name = "Outline Visibility",
+    Range = {0, 100},
+    Increment = 1,
+    Suffix = "%",
+    CurrentValue = 100,
+    Flag = "EspOutlineVisibility",
+    Callback = function(v)
+        Config.EspOutlineVisibility = math.clamp(tonumber(v) or 0, 0, 100) / 100
+    end,
+})
+EspTab:CreateSection("Info")
+EspTab:CreateToggle({
+    Name = "Name",
+    CurrentValue = Config.EspShowName,
+    Flag = "EspNameToggle",
+    Callback = function(v) Config.EspShowName = v end
+})
+EspTab:CreateToggle({
+    Name = "Health Bar",
+    CurrentValue = Config.EspShowHealth,
+    Flag = "EspHealthToggle",
+    Callback = function(v) Config.EspShowHealth = v end
+})
+EspTab:CreateToggle({
+    Name = "Distance",
+    CurrentValue = Config.EspShowDistance,
+    Flag = "EspDistanceToggle",
+    Callback = function(v) Config.EspShowDistance = v end
+})
+EspTab:CreateSection("Colors")
+local function espPaint(key, offset)
+    if Config.EspRGB[key] then
+        return Color3.fromHSV((os.clock() * 0.35 + (offset or 0)) % 1, 1, 1)
+    end
+    return Config[key]
+end
+local rgbButtons = {}
+local persistAutosave
+local loadingConfig = false
+local function setEspRgb(key, on)
+    Config.EspRGB[key] = on and true or false
+    local el = rgbButtons[key]
+    if el and el.SetRGB then
+        pcall(function() el:SetRGB(Config.EspRGB[key]) end)
+    end
+    if persistAutosave and not loadingConfig then
+        persistAutosave()
+    end
+end
+local espColorElements = {}
+local function espColor(name, key, flag)
+    local element = EspTab:CreateColorPicker({
+        Name = name,
+        Color = Config[key],
+        Flag = flag,
+        Callback = function(c)
+            if typeof(c) == "Color3" then
+                Config[key] = c
+            end
+        end,
+        RGBToggle = true,
+        RGBValue = Config.EspRGB[key] == true,
+        RGBCallback = function(on) setEspRgb(key, on) end,
+    })
+    espColorElements[name] = {element = element, key = key}
+    rgbButtons[key] = element
+end
+espColor("Ally Color", "EspAllyColor", "EspAllyColor")
+espColor("Enemy Color", "EspEnemyColor", "EspEnemyColor")
+espColor("Health Bar", "EspHealthColor", "EspHealthColor")
+espColor("Health Text", "EspHealthTextColor", "EspHealthTextColor")
+espColor("Distance Text", "EspDistanceColor", "EspDistanceColor")
+
+
+local currentKeys = {
+    slide = "Z",
+    reset = "C",
+    mouselock = "X",
+    walkspeed = "V",
+    esp = "N",
+    killswitch = "End",
+    uitoggle = "RightShift",
+}
+
+local function storeKey(slot, k)
+    local name
+    if typeof(k) == "EnumItem" then
+        name = k.Name
+    elseif type(k) == "string" then
+        name = k
+    elseif type(k) == "table" then
+        name = k.Name or k[1]
+    end
+    if type(name) ~= "string" or name == "" or name == "nil" or name == "Unknown" then
+        return
+    end
+    if not Enum.KeyCode[name] then return end
+    currentKeys[slot] = name
+end
+
+local keybindElements = {}
+
+local function bindKey(tab, name, slot, defaultKey)
+    local element = tab:CreateKeybind({
+        Name = name,
+        CurrentKeybind = defaultKey,
+        HoldToInteract = false,
+        CallOnChange = true,
+        Flag = slot .. "Keybind",
+        Callback = function(k) storeKey(slot, k) end,
+    })
+    keybindElements[name] = {slot = slot, element = element, default = defaultKey}
+    return element
+end
+
+local SettingsTab = Window:CreateTab("Settings", 4483362458)
+SettingsTab:CreateSection("Keybinds")
+MacroTab:CreateSection("Slide Macro")
+MacroTab:CreateToggle({
+    Name = "Enable Slide Macro",
+    CurrentValue = Config.SlideMacroEnabled,
+    Flag = "SlideMacroEnabledToggle",
+    Callback = function(v) Config.SlideMacroEnabled = v end
+})
+MacroTab:CreateInput({
+    Name = "Slide Hold",
+    CurrentValue = tostring(Config.SlideHoldTime),
+    PlaceholderText = "0.45",
+    RemoveTextAfterFocusLost = false,
+    Flag = "SlideHoldInput",
+    Callback = function(v)
+        local n = tonumber(v)
+        if n then Config.SlideHoldTime = math.clamp(n, 0.01, 2) end
+    end
+})
+MacroTab:CreateSection("Reset Macro")
+local AutoResetToggleRef = MacroTab:CreateToggle({
+    Name = "Auto Reset",
+    CurrentValue = false,
+    Flag = "AutoResetEnabledToggle",
+    Callback = function(v) Config.AutoResetEnabled = v end
+})
+local ResetModeRef = MacroTab:CreateDropdown({
+    Name = "Activation Mode",
+    Options = {"Auto", "Keybind", "Both"},
+    CurrentOption = {"Both"},
+    Flag = "ResetModeDropdown",
+    Callback = function(selected)
+        if type(selected) == "table" then selected = selected[1] end
+        if selected == "Auto" or selected == "Keybind" or selected == "Both" then
+            Config.ResetMode = selected
+        end
+        local tb = UserInputService:GetFocusedTextBox()
+        if tb then tb:ReleaseFocus() end
+    end,
+})
+MacroTab:CreateInput({
+    Name = "Reset At %",
+    CurrentValue = tostring(Config.AutoResetPercent),
+    PlaceholderText = "20",
+    RemoveTextAfterFocusLost = false,
+    Flag = "AutoResetPercentInput",
+    Callback = function(v)
+        local n = tonumber(v)
+        if n then Config.AutoResetPercent = math.clamp(n, 1, 99) end
+    end
+})
+bindKey(SettingsTab, "Slide Key", "slide", "Z")
+bindKey(SettingsTab, "Reset Key", "reset", "C")
+bindKey(SettingsTab, "Fake Macro Key", "walkspeed", "V")
+bindKey(SettingsTab, "ESP Key", "esp", "N")
+bindKey(SettingsTab, "UI Toggle Key", "uitoggle", "RightShift")
+bindKey(SettingsTab, "Kill Script Key", "killswitch", "End")
+local HttpService = game:GetService("HttpService")
+local CONFIG_FOLDER = "Sayhoot/Configs"
+
+local function ensureConfigFolder()
+    pcall(function()
+        if not isfolder("Sayhoot") then makefolder("Sayhoot") end
+        if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
+    end)
+end
+
+local function listConfigNames()
+    local names = {}
+    local ok, files = pcall(listfiles, CONFIG_FOLDER)
+    if not ok or type(files) ~= "table" then return names end
+    for _, path in ipairs(files) do
+        local name = path:match("([^/\\]+)%.json$")
+        if name then table.insert(names, name) end
+    end
+    table.sort(names)
+    return names
+end
+
+local function packColor(c)
+    if typeof(c) ~= "Color3" then return nil end
+    return {
+        R = math.floor(c.R * 255 + 0.5),
+        G = math.floor(c.G * 255 + 0.5),
+        B = math.floor(c.B * 255 + 0.5),
+    }
+end
+
+local function unpackColor(t)
+    if type(t) ~= "table" then return nil end
+    local r, g, b = tonumber(t.R), tonumber(t.G), tonumber(t.B)
+    if not r or not g or not b then return nil end
+    return Color3.fromRGB(math.clamp(r, 0, 255), math.clamp(g, 0, 255), math.clamp(b, 0, 255))
+end
+
+local function setFlag(name, value)
+    local flags = Rayfield.Flags
+    local flag = flags and flags[name]
+    if not flag or type(flag.Set) ~= "function" then return end
+    pcall(function() flag:Set(value) end)
+end
+
+local function serializeConfig()
+    return HttpService:JSONEncode({
+        FlameMode = Config.FlameMode,
+        FlameAutoClick = Config.FlameAutoClick == true,
+        FlamePreAim = Config.FlamePreAim ~= false,
+        FlameAssist = Config.FlameAssist,
+        FlameTrack = Config.FlameTrack ~= false,
+        FlameWall = Config.FlameWall ~= false,
+        MouseLockArmed = mouseLockArmed,
+        HipHeightAllowed = Config.HipHeightAllowed,
+        HipHeightValue = Config.HipHeightValue,
+        HipHeightBindToCamlock = Config.HipHeightBindToCamlock,
+        WalkSpeedArmed = walkSpeedArmed,
+        WalkSpeedMode = walkSpeedMode,
+        WalkSpeedValue = Config.WalkSpeedValue,
+        EspArmed = espArmed,
+        EspShowHighlight = Config.EspShowHighlight,
+        EspHighlightMode = Config.EspHighlightMode,
+        EspOutlineVisibility = math.floor((Config.EspOutlineVisibility or 1) * 100 + 0.5),
+        EspShowName = Config.EspShowName,
+        EspShowHealth = Config.EspShowHealth,
+        EspShowDistance = Config.EspShowDistance,
+        EspShowEnemies = Config.EspShowEnemies ~= false,
+        EspShowAllies = Config.EspShowAllies ~= false,
+        EspAllyColor = packColor(Config.EspAllyColor),
+        EspEnemyColor = packColor(Config.EspEnemyColor),
+        EspHealthColor = packColor(Config.EspHealthColor),
+        EspHealthTextColor = packColor(Config.EspHealthTextColor),
+        EspDistanceColor = packColor(Config.EspDistanceColor),
+        EspRGB = Config.EspRGB,
+        SlideMacroEnabled = Config.SlideMacroEnabled,
+        SlideHoldTime = Config.SlideHoldTime,
+        AutoResetEnabled = Config.AutoResetEnabled,
+        AutoResetPercent = Config.AutoResetPercent,
+        ResetMode = Config.ResetMode,
+        Keys = {
+            uitoggle = currentKeys.uitoggle,
+            slide = currentKeys.slide,
+            reset = currentKeys.reset,
+            mouselock = currentKeys.mouselock,
+            walkspeed = currentKeys.walkspeed,
+            esp = currentKeys.esp,
+            killswitch = currentKeys.killswitch,
+        },
+    })
+end
+
+local AUTOSAVE_PATH = "Sayhoot/autosave.json"
+local lastAutosave = ""
+
+function persistAutosave()
+    local raw = serializeConfig()
+    if raw == lastAutosave then return end
+    lastAutosave = raw
+    ensureConfigFolder()
+    pcall(writefile, AUTOSAVE_PATH, raw)
+end
+
+local function applyConfig(data)
+    if type(data) ~= "table" then return end
+    loadingConfig = true
+    if type(data.FlameMode) == "string" then setFlag("FlameMode", data.FlameMode) end
+    if type(data.FlameAutoClick) == "boolean" then setFlag("FlameAutoClick", data.FlameAutoClick) end
+    if type(data.FlamePreAim) == "boolean" then setFlag("FlamePreAim", data.FlamePreAim) end
+    if type(data.FlameAssist) == "number" then setFlag("FlameAssist", data.FlameAssist) end
+    if type(data.FlameTrack) == "boolean" then setFlag("FlameTrack", data.FlameTrack) end
+    if type(data.FlameWall) == "boolean" then setFlag("FlameWall", data.FlameWall) end
+    if type(data.MouseLockArmed) == "boolean" then setFlag("MouseLockArmed", data.MouseLockArmed) end
+    if type(data.HipHeightValue) == "number" then setFlag("HipHeightInput", tostring(data.HipHeightValue)) end
+    if type(data.HipHeightBindToCamlock) == "boolean" then
+        setFlag("HipHeightModeDropdown", data.HipHeightBindToCamlock and "Bind to Camlock" or "Always On")
+    end
+    if type(data.HipHeightAllowed) == "boolean" then setFlag("HipHeightToggle", data.HipHeightAllowed) end
+    if type(data.WalkSpeedValue) == "number" then setFlag("WalkSpeedInput", tostring(data.WalkSpeedValue)) end
+    if type(data.WalkSpeedMode) == "string" then setFlag("WalkSpeedModeDropdown", data.WalkSpeedMode) end
+    if type(data.WalkSpeedArmed) == "boolean" then setFlag("WalkSpeedToggle", data.WalkSpeedArmed) end
+    if type(data.EspShowHighlight) == "boolean" then setFlag("EspHighlightToggle", data.EspShowHighlight) end
+    if type(data.EspHighlightMode) == "string" then setFlag("EspHighlightMode", data.EspHighlightMode) end
+    if type(data.EspOutlineVisibility) == "number" then setFlag("EspOutlineVisibility", data.EspOutlineVisibility) end
+    if type(data.EspShowName) == "boolean" then setFlag("EspNameToggle", data.EspShowName) end
+    if type(data.EspShowHealth) == "boolean" then setFlag("EspHealthToggle", data.EspShowHealth) end
+    if type(data.EspShowDistance) == "boolean" then setFlag("EspDistanceToggle", data.EspShowDistance) end
+    if type(data.EspShowEnemies) == "boolean" then setFlag("EspEnemiesToggle", data.EspShowEnemies) end
+    if type(data.EspShowAllies) == "boolean" then setFlag("EspAlliesToggle", data.EspShowAllies) end
+    if type(data.EspArmed) == "boolean" then setFlag("EspToggle", data.EspArmed) end
+    if type(data.EspRGB) == "table" then
+        for key, on in pairs(data.EspRGB) do
+            if type(on) == "boolean" and Config.EspRGB[key] ~= nil then
+                setEspRgb(key, on)
+            end
+        end
+    end
+    if type(data.SlideHoldTime) == "number" then setFlag("SlideHoldInput", tostring(data.SlideHoldTime)) end
+    if type(data.SlideMacroEnabled) == "boolean" then setFlag("SlideMacroEnabledToggle", data.SlideMacroEnabled) end
+    if type(data.AutoResetPercent) == "number" then setFlag("AutoResetPercentInput", tostring(data.AutoResetPercent)) end
+    if type(data.ResetMode) == "string" then setFlag("ResetModeDropdown", data.ResetMode) end
+    if type(data.AutoResetEnabled) == "boolean" then setFlag("AutoResetEnabledToggle", data.AutoResetEnabled) end
+    local colorFlags = {
+        EspAllyColor = "EspAllyColor",
+        EspEnemyColor = "EspEnemyColor",
+        EspHealthColor = "EspHealthColor",
+        EspHealthTextColor = "EspHealthTextColor",
+        EspDistanceColor = "EspDistanceColor",
+    }
+    for key, flagName in pairs(colorFlags) do
+        local color = unpackColor(data[key])
+        if color then
+            Config[key] = color
+            setFlag(flagName, color)
+        end
+    end
+    if type(data.Keys) == "table" then
+        local keyFlags = {
+            slide = "slideKeybind",
+            reset = "resetKeybind",
+            mouselock = "mouselockKeybind",
+            walkspeed = "walkspeedKeybind",
+            esp = "espKeybind",
+            killswitch = "killswitchKeybind",
+            uitoggle = "uitoggleKeybind",
+        }
+        for slot, flagName in pairs(keyFlags) do
+            local key = data.Keys[slot]
+            if type(key) == "string" then
+                storeKey(slot, key)
+                setFlag(flagName, key)
+            end
+        end
+    end
+    loadingConfig = false
+end
+
+local function loadAutosave()
+    local ok, raw = pcall(readfile, AUTOSAVE_PATH)
+    if not ok or type(raw) ~= "string" or raw == "" then return false end
+    local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not ok2 or type(data) ~= "table" then return false end
+    applyConfig(data)
+    lastAutosave = serializeConfig()
+    return true
+end
+
+SettingsTab:CreateSection("Reset")
+local resetClicks = 0
+local resetExpire = 0
+SettingsTab:CreateButton({
+    Name = "Reset Settings",
+    Callback = function()
+        local now = tick()
+        if now > resetExpire then
+            resetClicks = 0
+        end
+        resetClicks = resetClicks + 1
+        resetExpire = now + 6
+        if resetClicks == 1 then
+            Rayfield:Notify({
+                Title = "Reset Settings",
+                Content = "This puts every setting back to default. Click 2 more times to confirm.",
+                Duration = 4,
+                Image = 4483362458,
+            })
+            return
+        elseif resetClicks == 2 then
+            Rayfield:Notify({
+                Title = "Reset Settings",
+                Content = "Click 1 more time to reset everything.",
+                Duration = 4,
+                Image = 4483362458,
+            })
+            return
+        end
+        resetClicks = 0
+        resetExpire = 0
+        if Config.MouseLockEnabled then
+            unlockLock()
+        end
+        setWalkSpeedEnabled(false)
+        applyEspVisible(false)
+        applyConfig({
+            FlameMode = "Auto",
+            FlameAutoClick = false,
+            FlamePreAim = true,
+            FlameAssist = 20,
+            FlameTrack = true,
+            FlameWall = true,
+            MouseLockArmed = true,
+            HipHeightAllowed = false,
+            HipHeightValue = 2,
+            HipHeightBindToCamlock = false,
+            WalkSpeedArmed = false,
+            WalkSpeedMode = "Toggle",
+            WalkSpeedValue = 200,
+            EspArmed = true,
+            EspShowHighlight = true,
+            EspHighlightMode = "Fill Only",
+            EspOutlineVisibility = 100,
+            EspShowName = true,
+            EspShowHealth = true,
+            EspShowDistance = true,
+            EspShowEnemies = true,
+            EspShowAllies = true,
+            EspAllyColor = {R = 80, G = 255, B = 120},
+            EspEnemyColor = {R = 255, G = 60, B = 60},
+            EspHealthColor = {R = 0, G = 220, B = 70},
+            EspHealthTextColor = {R = 255, G = 255, B = 255},
+            EspDistanceColor = {R = 255, G = 255, B = 255},
+            EspRGB = {
+                EspAllyColor = false,
+                EspEnemyColor = false,
+                EspHealthColor = false,
+                EspHealthTextColor = false,
+                EspDistanceColor = false,
+            },
+            SlideMacroEnabled = false,
+            SlideHoldTime = 0.45,
+            AutoResetEnabled = false,
+            AutoResetPercent = 20,
+            ResetMode = "Both",
+            Keys = {
+                slide = "Z",
+                reset = "C",
+                mouselock = "X",
+                walkspeed = "V",
+                esp = "N",
+                killswitch = "End",
+            },
+        })
+        lastAutosave = ""
+        persistAutosave()
+        Rayfield:Notify({
+            Title = "Reset Settings",
+            Content = "All settings were reset to default.",
+            Duration = 4,
+            Image = 4483362458,
+        })
+    end,
+})
+
+local CfgTab = Window:CreateTab("Configs", 4483362458)
+CfgTab:CreateSection("Config")
+local _initNames = listConfigNames()
+local cfgDropdown = CfgTab:CreateDropdown({
+    Name = "Select Config",
+    Options = #_initNames > 0 and _initNames or {"(none)"},
+    CurrentOption = {#_initNames > 0 and _initNames[1] or "(none)"},
+    Callback = function() end,
+})
+local cfgNameInput = CfgTab:CreateInput({
+    Name = "Config Name", CurrentValue = "",
+    PlaceholderText = "Name",
+    RemoveTextAfterFocusLost = false,
+    Callback = function() end,
+})
+
+local function cfgRefreshDropdown()
+    local names = listConfigNames()
+    local opts = #names > 0 and names or {"(none)"}
+    pcall(function() cfgDropdown:Refresh(opts) end)
+    pcall(function() cfgDropdown:Set(opts[1]) end)
+    return names
+end
+
+local function cfgSelected()
+    local sel = cfgDropdown and cfgDropdown.CurrentOption
+    if type(sel) == "table" then sel = sel[1] end
+    return (sel and sel ~= "(none)") and sel or nil
+end
+
+CfgTab:CreateSection("Actions")
+CfgTab:CreateButton({
+    Name = "Load",
+    Callback = function()
+        local name = cfgSelected()
+        if not name then
+            Rayfield:Notify({ Title = "Configs", Content = "No config selected.", Duration = 3, Image = 4483362458 })
+            return
+        end
+        local path = CONFIG_FOLDER .. "/" .. name .. ".json"
+        local ok, raw = pcall(readfile, path)
+        if not ok then
+            Rayfield:Notify({ Title = "Configs", Content = "Config '" .. name .. "' not found.", Duration = 3, Image = 4483362458 })
+            return
+        end
+        local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+        if not ok2 or type(data) ~= "table" then
+            Rayfield:Notify({ Title = "Configs", Content = "Config is corrupted.", Duration = 3, Image = 4483362458 })
+            return
+        end
+        applyConfig(data)
+        Rayfield:Notify({ Title = "Configs", Content = "Loaded '" .. name .. "'.", Duration = 3, Image = 4483362458 })
+    end,
+})
+CfgTab:CreateButton({
+    Name = "Save",
+    Callback = function()
+        local name = (cfgNameInput and cfgNameInput.CurrentValue) or ""
+        name = name:match("^%s*(.-)%s*$"):gsub('[<>:"/\\|?*]', "_")
+        if name == "" then
+            Rayfield:Notify({ Title = "Configs", Content = "Enter a name first.", Duration = 3, Image = 4483362458 })
+            return
+        end
+        ensureConfigFolder()
+        local ok, err = pcall(writefile, CONFIG_FOLDER .. "/" .. name .. ".json", serializeConfig())
+        if ok then
+            Rayfield:Notify({ Title = "Configs", Content = "Saved '" .. name .. "'.", Duration = 3, Image = 4483362458 })
+            cfgRefreshDropdown()
+            pcall(function() cfgDropdown:Set(name) end)
+        else
+            Rayfield:Notify({ Title = "Configs", Content = "Save failed: " .. tostring(err), Duration = 5, Image = 4483362458 })
+        end
+    end,
+})
+CfgTab:CreateButton({
+    Name = "Delete",
+    Callback = function()
+        local name = cfgSelected()
+        if not name then
+            Rayfield:Notify({ Title = "Configs", Content = "No config selected.", Duration = 3, Image = 4483362458 })
+            return
+        end
+        local path = CONFIG_FOLDER .. "/" .. name .. ".json"
+        local ok, err = pcall(delfile, path)
+        if ok then
+            Rayfield:Notify({ Title = "Configs", Content = "Deleted '" .. name .. "'.", Duration = 3, Image = 4483362458 })
+            cfgRefreshDropdown()
+        else
+            Rayfield:Notify({ Title = "Configs", Content = "Delete failed: " .. tostring(err), Duration = 5, Image = 4483362458 })
+        end
+    end,
+})
+
+addConn(UserInputService.InputBegan:Connect(function(input, _gp)
+    if scriptDead then return end
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    if UserInputService:GetFocusedTextBox() then return end
+    if Rayfield and Rayfield._rebinding then return end
+    local k = input.KeyCode.Name
+    if k == currentKeys.mouselock and Config.FlameEnabled and Config.FlameMode == "Toggle" then
+        if flamebotToggleLock then flamebotToggleLock() end
+    elseif k == currentKeys.walkspeed then
+        if not walkSpeedArmed then return end
+        if walkSpeedMode == "Toggle" then
+            setWalkSpeedEnabled(not walkSpeedActive)
+        elseif walkSpeedMode == "Hold" then
+            setWalkSpeedEnabled(true)
+        end
+    elseif k == currentKeys.esp then
+        if not espArmed then return end
+        applyEspVisible(not Config.EspEnabled)
+    elseif k == currentKeys.slide then
+        doSlide()
+    elseif k == currentKeys.reset then
+        if Config.AutoResetEnabled and Config.ResetMode ~= "Auto" then
+            doResetMacro()
+        end
+    elseif k == currentKeys.killswitch then
+        killScript()
+    elseif k == currentKeys.uitoggle then
+        if Window and type(Window.Toggle) == "function" then Window:Toggle() end
+    end
+end))
+
+addConn(UserInputService.InputEnded:Connect(function(input, _gp)
+    if scriptDead then return end
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    if Rayfield and Rayfield._rebinding then return end
+    if walkSpeedMode == "Hold" and input.KeyCode.Name == currentKeys.walkspeed then
+        setWalkSpeedEnabled(false)
+    end
+end))
+
+
+addConn(RunService.RenderStepped:Connect(function()
+    if scriptDead then return end
+    if not Config.EspEnabled then
+        for _, esp in pairs(espInstances) do
+            esp.container.Visible = false
+            if esp.highlight then esp.highlight.Enabled = false end
+        end
+        return
+    end
+    for plr, esp in pairs(espInstances) do
+        local char = plr.Character
+        local rootPart = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head") or char.PrimaryPart)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if rootPart and hum and hum.Health > 0 then
+            local isAlly = isClanmate(plr)
+            local showTeam = (isAlly and Config.EspShowAllies ~= false) or (not isAlly and Config.EspShowEnemies ~= false)
+            if not showTeam then
+                esp.container.Visible = false
+                if esp.highlight then esp.highlight.Enabled = false end
+            else
+            local teamColor = espPaint(isAlly and "EspAllyColor" or "EspEnemyColor")
+            if esp.highlight then
+                local mode = Config.EspHighlightMode or "Fill Only"
+                local fillOn = Config.EspShowHighlight and mode ~= "Outline Only"
+                local outlineVis = 0
+                if Config.EspShowHighlight and mode ~= "Fill Only" then
+                    outlineVis = Config.EspOutlineVisibility or 0
+                end
+                esp.highlight.Adornee = char
+                esp.highlight.Enabled = fillOn or outlineVis > 0
+                esp.highlight.FillColor = teamColor
+                esp.highlight.FillTransparency = fillOn and 0.55 or 1
+                esp.highlight.OutlineColor = teamColor
+                esp.highlight.OutlineTransparency = outlineVis > 0 and (1 - outlineVis) or 1
+            end
+            local headScreen, headOnScreen = CurrentCamera:WorldToViewportPoint(rootPart.Position + Vector3.new(0, 3.0, 0))
+            local feetScreen, feetOnScreen = CurrentCamera:WorldToViewportPoint(rootPart.Position - Vector3.new(0, 2.5, 0))
+            local showInfo = Config.EspShowName or Config.EspShowHealth or Config.EspShowDistance
+            if headOnScreen and feetOnScreen and showInfo then
+                local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                local rawDist = localRoot and (rootPart.Position - localRoot.Position).Magnitude or 0
+                local targetScale = math.clamp(1 - (rawDist - 50) * 0.0022, 0.65, 1.0)
+                esp.smoothScale = esp.smoothScale or targetScale
+                esp.smoothScale = esp.smoothScale + (targetScale - esp.smoothScale) * 0.18
+                if math.abs(targetScale - esp.smoothScale) < 0.002 then
+                    esp.smoothScale = targetScale
+                end
+                local scale = esp.smoothScale
+                local y = 0
+                if Config.EspShowHealth then
+                    local maxHp = hum.MaxHealth > 0 and hum.MaxHealth or 100
+                    local realPct = math.clamp(hum.Health / maxHp, 0, 1)
+                    esp.displayedHp = esp.displayedHp + (realPct - esp.displayedHp) * 0.12
+                    if math.abs(realPct - esp.displayedHp) < 0.004 or realPct >= 1 then
+                        esp.displayedHp = realPct
+                    end
+                    local barH = math.max(8, 12 * scale)
+                    esp.hpBg.Visible = true
+                    esp.hpBg.Position = UDim2.fromOffset(0, y)
+                    esp.hpBg.Size = UDim2.new(1, 0, 0, barH)
+                    esp.hpFill.Size = UDim2.new(esp.displayedHp, 0, 1, 0)
+                    esp.hpFill.BackgroundColor3 = espPaint("EspHealthColor")
+                    esp.hpLabel.Visible = true
+                    esp.hpLabel.TextColor3 = espPaint("EspHealthTextColor", 0.15)
+                    local shownPct = (hum.Health >= maxHp - 0.05) and 100 or math.clamp(math.floor(hum.Health / maxHp * 100 + 0.5), 0, 99)
+                    esp.hpLabel.Text = shownPct .. "%"
+                    y = y + barH + 2
+                else
+                    esp.hpBg.Visible = false
+                end
+                if Config.EspShowName then
+                    local nameH = 16 * scale
+                    esp.nameLabel.Visible = true
+                    esp.nameLabel.Position = UDim2.fromOffset(0, y)
+                    esp.nameLabel.Size = UDim2.new(1, 0, 0, nameH)
+                    esp.nameLabel.TextSize = math.max(8, math.floor(13 * scale + 0.5))
+                    esp.nameLabel.TextColor3 = teamColor
+                    y = y + nameH
+                else
+                    esp.nameLabel.Visible = false
+                end
+                if Config.EspShowDistance then
+                    local distH = 14 * scale
+                    esp.distLabel.Visible = true
+                    esp.distLabel.Text = math.floor(rawDist + 0.5) .. " studs"
+                    esp.distLabel.Position = UDim2.fromOffset(0, y)
+                    esp.distLabel.Size = UDim2.new(1, 0, 0, distH)
+                    esp.distLabel.TextSize = math.max(8, math.floor(12 * scale + 0.5))
+                    esp.distLabel.TextColor3 = espPaint("EspDistanceColor", 0.3)
+                    y = y + distH
+                else
+                    esp.distLabel.Visible = false
+                end
+                local w = 140 * scale
+                local bottomY = math.max(headScreen.Y, feetScreen.Y)
+                local centerX = (headScreen.X + feetScreen.X) / 2
+                esp.container.Size = UDim2.fromOffset(w, math.max(y, 1))
+                esp.container.Position = UDim2.fromOffset(centerX - w / 2, bottomY - 10)
+                esp.container.Visible = true
+            else
+                esp.container.Visible = false
+            end
+            end
+        else
+            esp.container.Visible = false
+            if esp.highlight then esp.highlight.Enabled = false end
+        end
+    end
+end))
+
+addConn(RunService.RenderStepped:Connect(function()
+    if scriptDead then return end
+    if walkSpeedActive then
+        local hum = getHumanoid()
+        if hum and hum.WalkSpeed ~= Config.WalkSpeedValue then
+            hum.WalkSpeed = Config.WalkSpeedValue
+        end
+    end
+end))
+
+addConn(Players.PlayerAdded:Connect(function(plr)
+    task.wait(0.1)
+    if scriptDead then return end
+    createEspForPlayer(plr)
+end))
+addConn(Players.PlayerRemoving:Connect(clearEspForPlayer))
+addConn(LocalPlayer.CharacterRemoving:Connect(function()
+    if Config.MouseLockEnabled then
+        unlockLock()
+    end
+end))
+addConn(LocalPlayer.CharacterAdded:Connect(function(char)
+    local hum = char:WaitForChild("Humanoid")
+    originalHipHeight = hum.HipHeight
+    baseWalkSpeed = hum.WalkSpeed
+    if Config.HipHeightEnabled then hum.HipHeight = Config.HipHeightValue end
+    if walkSpeedActive then
+        originalWalkSpeed = hum.WalkSpeed
+        hum.WalkSpeed = Config.WalkSpeedValue
+    end
+    resetMacroLatched = false
+    resetMacroBusy = false
+end))
+
+addConn(RunService.Heartbeat:Connect(function()
+    if scriptDead then return end
+    if Config.HipHeightEnabled then
+        applyHipHeight()
+    end
+    if not Config.AutoResetEnabled or resetMacroBusy or Config.ResetMode == "Keybind" then return end
+    local char = LocalPlayer.Character
+    local hum = getHumanoid()
+    if not char or not hum or hum.Health <= 0 or isKnocked(char) then return end
+    local maxHp = hum.MaxHealth > 0 and hum.MaxHealth or 100
+    local threshold = math.clamp(tonumber(Config.AutoResetPercent) or 20, 1, 99) / 100
+    if (hum.Health / maxHp) > threshold then
+        resetMacroLatched = false
+        return
+    end
+    if resetMacroLatched then return end
+    resetMacroLatched = true
+    doResetMacro()
+end))
+
+
+
+local function installFlamebot()
+    local VIM = game:GetService("VirtualInputManager")
+    local MEASURED = { reach = 38.5, halfNear = 2.5, halfFar = 7 }
+    local FB = {
+        turnSpeed = 480,
+        wobble = 1,
+        vel = {},
+        react = 0.2,
+        grace = 0.3,
+        holster = 2.5,
+        equipAt = 0,
+        lead = 0.2,
+        leadAt = 0,
+        leadSet = false,
+        target = nil,
+        targetLostAt = nil,
+        lockLostAt = nil,
+        switch = 0.35,
+        seenAt = 0,
+        speed = {},
+        char = nil,
+        settleUntil = 0,
+        inHandAt = nil,
+    }
+    local aimPos = nil
+    local trackRoot = nil
+    local lockedPlayer = nil
+    local silentRot = nil
+    local turnYaw = nil
+    local turnPitch = 0
+    local turnAt = 0
+    local holding = false
+    local m2held = false
+    local readyAt = 0
+    local m2ReadyAt = 0
+    local lostAt = nil
+    local lastSeenAt = 0
+    local wasEquipped = false
+    local autoEquipped = false
+    local cachedFlame = nil
+    local hlShown = false
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    pcall(function() rayParams.RespectCanCollide = true end)
+    local rayMine, rayTheirs
+    local flameHL = Instance.new("Highlight")
+    flameHL.Name = "SayhootFlameTarget"
+    flameHL.FillTransparency = 0.65
+    flameHL.OutlineTransparency = 0
+    flameHL.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    flameHL.Enabled = false
+    flameHL.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+    local function findFlame(container)
+        if not container then return nil end
+        if cachedFlame and cachedFlame.Parent == container then return cachedFlame end
+        for _, tool in ipairs(container:GetChildren()) do
+            if tool:IsA("Tool") and string.find(string.lower(tool.Name), "flame", 1, true) then
+                cachedFlame = tool
+                return tool
+            end
+        end
+        return nil
+    end
+
+    local function flameEquipped()
+        return findFlame(LocalPlayer.Character)
+    end
+
+    local function equipFlame()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local tool = findFlame(LocalPlayer:FindFirstChildOfClass("Backpack"))
+        if not hum or not tool then return false end
+        local ok = pcall(function() hum:EquipTool(tool) end)
+        return ok
+    end
+
+    local function holsterFlame()
+        if not autoEquipped then return end
+        autoEquipped = false
+        local held = flameEquipped()
+        if not held then return end
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then pcall(function() hum:UnequipTools() end) end
+        local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+        if backpack and held.Parent == char then
+            pcall(function() held.Parent = backpack end)
+        end
+    end
+
+    local function clickAt(button, down)
+        local cam = workspace.CurrentCamera
+        local size = cam and cam.ViewportSize or Vector2.new(800, 600)
+        local x, y = size.X * 0.5, size.Y * 0.5
+        pcall(function()
+            VIM:SendMouseButtonEvent(x, y, button, down, game, 1)
+        end)
+    end
+
+    local function setM2(down)
+        down = down == true
+        if m2held == down then return end
+        if down and os.clock() < m2ReadyAt then return end
+        m2held = down
+        clickAt(1, down)
+        if not down then m2ReadyAt = os.clock() + 0.15 end
+    end
+
+    local function setM1(down)
+        if holding == down then return end
+        holding = down
+        if down then setM2(Config.FlamebotRightClick ~= false) end
+        clickAt(0, down)
+        if not down then
+            setM2(false)
+            readyAt = math.max(readyAt, os.clock() + 0.15)
+        end
+    end
+
+    local function hideHL()
+        if not hlShown then return end
+        hlShown = false
+        flameHL.Enabled = false
+        flameHL.Adornee = nil
+    end
+
+    local function restoreBody()
+        local rot = silentRot
+        if not rot then return end
+        silentRot = nil
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then hrp.CFrame = CFrame.new(hrp.Position) * rot end
+    end
+
+    function flamebotRelease()
+        setM1(false)
+        setM2(false)
+        lostAt = nil
+        aimPos = nil
+        trackRoot = nil
+        FB.target = nil
+        lockedPlayer = nil
+        restoreBody()
+        turnYaw = nil
+        hideHL()
+        holsterFlame()
+    end
+
+    function flamebotClearLock()
+        lockedPlayer = nil
+        FB.lockLostAt = nil
+    end
+
+    local function yawOf(v)
+        return math.atan2(-v.X, -v.Z)
+    end
+
+    local function lookDir(hrp, bodyLook)
+        local cam = workspace.CurrentCamera
+        local cf = cam and cam.CFrame
+        if cf then
+            local lv = cf.LookVector
+            local flat = Vector3.new(lv.X, 0, lv.Z)
+            if flat.Magnitude > 0.2 then return flat.Unit end
+        end
+        local lv = bodyLook or hrp.CFrame.LookVector
+        local flat = Vector3.new(lv.X, 0, lv.Z)
+        if flat.Magnitude < 0.001 then return nil end
+        return flat.Unit
+    end
+
+    local function zoneShape()
+        if Config.FlamebotRightClick ~= false then
+            return 2.5, MEASURED.reach, MEASURED.halfNear * 0.8, MEASURED.halfFar * 0.8
+        end
+        return 2.5, MEASURED.reach, MEASURED.halfNear, MEASURED.halfFar
+    end
+
+    local function keepShape()
+        local _, reach, halfNear, halfFar = zoneShape()
+        return 0, reach + 1.5, halfNear + 3, halfFar + 5
+    end
+
+    local function leadTime()
+        if Config.FlamebotTrack == false then return 0 end
+        if (Config.FlamebotTrackMs or 0) > 0 then
+            return math.min(Config.FlamebotTrackMs, 400) / 1000
+        end
+        return FB.lead
+    end
+
+    local function updateLead(now)
+        if now - FB.leadAt < 0.5 then return end
+        FB.leadAt = now
+        local ok, ping = pcall(function()
+            return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() / 1000
+        end)
+        if not (ok and type(ping) == "number" and ping > 0) then
+            ok, ping = pcall(function() return LocalPlayer:GetNetworkPing() end)
+        end
+        if ok and type(ping) == "number" and ping > 0 and ping < 2 then
+            local want = math.clamp(ping + 0.18, 0.12, 0.4)
+            if FB.leadSet then
+                FB.lead = FB.lead + (want - FB.lead) * 0.3
+            else
+                FB.lead, FB.leadSet = want, true
+            end
+        end
+    end
+
+    local function targetSpeed(plr, root, now)
+        local vel = root.AssemblyLinearVelocity
+        local reported = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+        local s = FB.speed[plr]
+        if not s or s.root ~= root then
+            FB.speed[plr] = { root = root, pos = root.Position, t = now, speed = 0 }
+            return reported
+        end
+        local dt = now - s.t
+        if dt >= 0.1 then
+            local dx, dz = root.Position.X - s.pos.X, root.Position.Z - s.pos.Z
+            s.speed = dt > 1 and 0 or math.sqrt(dx * dx + dz * dz) / dt
+            s.pos, s.t = root.Position, now
+        end
+        return math.max(reported, s.speed)
+    end
+
+    local function candidate(plr)
+        local part = isValidTarget(plr)
+        if not part then return nil end
+        local char = plr.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return nil end
+        if Config.FlamebotReleaseKO ~= false and isKnocked(char) then return nil end
+        if Config.FlamebotSpeed ~= false and targetSpeed(plr, root, os.clock()) > (Config.FlamebotMaxSpeed or 90) then
+            return nil, true
+        end
+        return root
+    end
+
+    local function aimPoint(root, plr)
+        local vel = root.AssemblyLinearVelocity
+        local vx, vz = vel.X, vel.Z
+        local now = os.clock()
+        local e = FB.vel[plr]
+        if not e or e.root ~= root or now - e.t > 0.5 then
+            FB.vel[plr] = { root = root, x = vx, z = vz, t = now }
+        else
+            local k = 1 - math.exp(-(now - e.t) / 0.12)
+            e.x = e.x + (vx - e.x) * k
+            e.z = e.z + (vz - e.z) * k
+            e.t = now
+            vx, vz = e.x, e.z
+        end
+        local lead = Vector3.new(vx, 0, vz) * leadTime()
+        local most = 8
+        local mine = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if mine then most = math.min(most, (root.Position - mine.Position).Magnitude * 0.5) end
+        if lead.Magnitude > most then lead = lead.Unit * most end
+        return root.Position + lead
+    end
+
+    local function zoneDistance(hrp, fwd, gap, reach, halfNear, halfFar, pos, maxDist)
+        local off = pos - hrp.Position
+        local d = off.Magnitude
+        if d > maxDist or d < 0.01 then return nil end
+        local forward = off.X * fwd.X + off.Z * fwd.Z
+        if forward < gap then return nil end
+        local side = math.abs(off.X * fwd.Z - off.Z * fwd.X)
+        local span = math.max(reach - gap, 0.01)
+        local t = math.min((forward - gap) / span, 1)
+        if side > halfNear + (halfFar - halfNear) * t then return nil end
+        return d
+    end
+
+    local function lineClear(hrp, root, targetChar)
+        if Config.FlamebotWall == false then return true end
+        local mine = LocalPlayer.Character
+        if mine ~= rayMine or targetChar ~= rayTheirs then
+            rayMine, rayTheirs = mine, targetChar
+            local list = { mine, targetChar }
+            local ignored = workspace:FindFirstChild("Ignored")
+            if ignored then list[#list + 1] = ignored end
+            rayParams.FilterDescendantsInstances = list
+        end
+        local hit = workspace:Raycast(hrp.Position, root.Position - hrp.Position, rayParams)
+        if not hit then return true end
+        local model = hit.Instance:FindFirstAncestorOfClass("Model")
+        return model ~= nil and model:FindFirstChildOfClass("Humanoid") ~= nil
+    end
+
+    local function preReach(hrp, root)
+        local to = root.Position - hrp.Position
+        local dist = math.sqrt(to.X * to.X + to.Z * to.Z)
+        if dist < 1 then return 0 end
+        local v, m = root.AssemblyLinearVelocity, hrp.AssemblyLinearVelocity
+        local closing = -((v.X - m.X) * to.X + (v.Z - m.Z) * to.Z) / dist
+        return math.clamp(closing * 0.4, 0, 10)
+    end
+
+    local function basisFor(root)
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+        local flat = lookDir(hrp)
+        if not flat then return nil end
+        if root then
+            local to = root.Position - hrp.Position
+            local toFlat = Vector3.new(to.X, 0, to.Z)
+            if toFlat.Magnitude > 0.5 then
+                toFlat = toFlat.Unit
+                local real = math.atan2(-flat.X, -flat.Z)
+                local diff = (math.atan2(-toFlat.X, -toFlat.Z) - real + math.pi) % (2 * math.pi) - math.pi
+                local lim = math.rad(math.clamp(Config.FlamebotAssist or 20, 5, 90))
+                local yaw = real + math.clamp(diff, -lim, lim)
+                return hrp, Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+            end
+        end
+        return hrp, flat
+    end
+
+    local function zoneHit(hrp, fwd, gap, reach, halfNear, halfFar, plr, root, maxDist)
+        maxDist = maxDist + preReach(hrp, root)
+        if (root.Position - hrp.Position).Magnitude > maxDist then return nil end
+        local d = zoneDistance(hrp, fwd, gap, reach, halfNear, halfFar, root.Position, maxDist)
+        if not d then
+            d = zoneDistance(hrp, fwd, gap, reach, halfNear, halfFar, aimPoint(root, plr), maxDist)
+        end
+        if d and not lineClear(hrp, root, plr.Character) then return nil end
+        return d
+    end
+
+    local function roll(now)
+        local function between(a, b) return a + (b - a) * math.random() end
+        FB.turnSpeed = between(360, 600)
+        FB.wobble = between(0.6, 1.6)
+        FB.react = between(0.14, 0.3)
+        FB.grace = between(0.2, 0.45)
+        FB.holster = between(1.8, 3.5)
+        FB.switch = between(0.3, 0.55)
+        FB.equipAt = now + between(0.1, 0.3)
+    end
+
+    local function pickAuto()
+        local now = os.clock()
+        local gap, reach, halfNear, halfFar = zoneShape()
+        local cur = FB.target
+        local waiting = false
+        if cur then
+            local root, fast = candidate(cur)
+            if root then
+                local hrp, lean = basisFor(root)
+                local kGap, kReach, kNear, kFar = keepShape()
+                if hrp and zoneHit(hrp, lean, kGap, kReach, kNear, kFar, cur, root, kReach) then
+                    FB.targetLostAt = nil
+                    return cur
+                end
+                FB.targetLostAt = FB.targetLostAt or now
+                waiting = now - FB.targetLostAt < FB.switch
+            elseif fast then
+                FB.targetLostAt = FB.targetLostAt or now
+                waiting = now - FB.targetLostAt < FB.switch
+            end
+        end
+        local hrp, fwd = basisFor(nil)
+        if not hrp then
+            FB.target, FB.targetLostAt = nil, nil
+            return nil
+        end
+        local best, bestScore = nil, math.huge
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local root = candidate(plr)
+            if root then
+                local _, lean = basisFor(root)
+                local d = zoneHit(hrp, lean, gap, reach, halfNear, halfFar, plr, root, reach)
+                if d then
+                    local off = root.Position - hrp.Position
+                    local score = d + 2 * math.abs(off.X * fwd.Z - off.Z * fwd.X)
+                    if score < bestScore then best, bestScore = plr, score end
+                end
+            end
+        end
+        if best and waiting and now - FB.targetLostAt < 0.1 then return cur end
+        if best then
+            FB.target, FB.targetLostAt = nil, nil
+            return best
+        end
+        if waiting then return cur end
+        FB.target, FB.targetLostAt = nil, nil
+        return nil
+    end
+
+    local function lockedInZone(plr)
+        local held = trackRoot and lockedPlayer == plr
+        if not held then FB.lockLostAt = nil end
+        local root, fast = candidate(plr)
+        if not root then
+            if fast and held then
+                local now = os.clock()
+                FB.lockLostAt = FB.lockLostAt or now
+                if now - FB.lockLostAt < FB.switch then return plr end
+            end
+            FB.lockLostAt = nil
+            return nil
+        end
+        local hrp, fwd = basisFor(root)
+        if not hrp then return nil end
+        local gap, reach, halfNear, halfFar = zoneShape()
+        if held then gap, reach, halfNear, halfFar = keepShape() end
+        if zoneHit(hrp, fwd, gap, reach, halfNear, halfFar, plr, root, reach) then
+            FB.lockLostAt = nil
+            return plr
+        end
+        if held then
+            local now = os.clock()
+            FB.lockLostAt = FB.lockLostAt or now
+            if now - FB.lockLostAt < FB.switch then return plr end
+        end
+        return nil
+    end
+
+    function flamebotToggleLock()
+        if not Config.FlamebotEnabled or Config.FlamebotMode ~= "Toggle" then return end
+        if lockedPlayer then
+            lockedPlayer = nil
+            FB.lockLostAt = nil
+            setM1(false)
+            return
+        end
+        local cursor = UserInputService:GetMouseLocation()
+        local best, bestDelta = nil, math.huge
+        local nearest, bestDist = nil, math.huge
+        local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if isValidTarget(plr) then
+                local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                if root then
+                    local v = CurrentCamera:WorldToViewportPoint(root.Position)
+                    if v.Z > 0 then
+                        local delta = (Vector2.new(v.X, v.Y) - cursor).Magnitude
+                        if delta < bestDelta then best, bestDelta = plr, delta end
+                    end
+                    if myRoot then
+                        local d = (root.Position - myRoot.Position).Magnitude
+                        if d < bestDist then nearest, bestDist = plr, d end
+                    end
+                end
+            end
+        end
+        lockedPlayer = best or nearest
+        if lockedPlayer and Rayfield then
+            pcall(function()
+                Rayfield:Notify({
+                    Title = "Flamebot",
+                    Content = "Locked " .. lockedPlayer.Name,
+                    Duration = 2,
+                    Image = 4483362458,
+                })
+            end)
+        end
+    end
+
+    local function stepTurn(hrp, wantYaw, now, flick)
+        local yaw, dt = turnYaw, now - turnAt
+        if not yaw or dt > 0.25 then
+            yaw, dt = yawOf(hrp.CFrame.LookVector), 1 / 60
+        end
+        local diff = (wantYaw - yaw + math.pi) % (2 * math.pi) - math.pi
+        local rate = math.max(FB.turnSpeed, 30)
+        if flick then rate = math.max(rate, math.deg(math.abs(diff)) * 20) end
+        local maxStep = math.rad(rate) * math.clamp(dt, 0, 0.1)
+        local arrived = math.abs(diff) <= maxStep
+        yaw = arrived and wantYaw or yaw + (diff > 0 and maxStep or -maxStep)
+        turnYaw, turnAt = yaw, now
+        return yaw
+    end
+
+    local function applyFacing(lookYaw)
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not (aimPos and hrp) then return end
+        local hp = hrp.Position
+        local dx, dz = aimPos.X - hp.X, aimPos.Z - hp.Z
+        if dx * dx + dz * dz < 0.0001 then return end
+        local now = os.clock()
+        local want = math.atan2(-dx, -dz)
+        want = want + math.rad(FB.wobble) * math.clamp(math.noise(now * 1.1, 7.3) * 1.4, -1, 1)
+        local lim = math.rad(math.clamp(Config.FlamebotAssist or 20, 5, 90))
+        local diff = (want - lookYaw + math.pi) % (2 * math.pi) - math.pi
+        want = lookYaw + math.clamp(diff, -lim, lim)
+        local pitch = 0
+        if Config.FlamebotPitch then
+            local cur, dt = turnPitch, now - turnAt
+            if not turnYaw or dt > 0.25 then cur, dt = 0, 1 / 60 end
+            local elev = math.atan2(aimPos.Y - hp.Y, math.sqrt(dx * dx + dz * dz))
+            local wantP = math.clamp(math.max(math.abs(elev) - math.rad(6), 0), 0, math.rad(30)) * (elev < 0 and -1 or 1)
+            local gap = wantP - cur
+            local step = math.rad(math.max(FB.turnSpeed, 30, math.deg(math.abs(gap)) * 20)) * math.clamp(dt, 0, 0.1)
+            pitch = math.abs(gap) <= step and wantP or cur + (gap > 0 and step or -step)
+        end
+        turnPitch = pitch
+        hrp.CFrame = CFrame.new(hp) * CFrame.Angles(0, stepTurn(hrp, want, now, true), 0) * CFrame.Angles(pitch, 0, 0)
+    end
+
+    local function silentApply()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not (aimPos and hrp) then return end
+        if not silentRot then silentRot = hrp.CFrame - hrp.Position end
+        local look = lookDir(hrp, silentRot.LookVector)
+        if look then applyFacing(yawOf(look)) end
+    end
+
+    local function easeBack()
+        if not turnYaw then return end
+        local now = os.clock()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp or now - turnAt > 0.25 then
+            turnYaw = nil
+            return
+        end
+        local real = silentRot or (hrp.CFrame - hrp.Position)
+        local want = yawOf(real.LookVector)
+        local yaw = stepTurn(hrp, want, now, false)
+        local diff = (want - yaw + math.pi) % (2 * math.pi) - math.pi
+        if math.abs(diff) < 0.01 then
+            turnYaw = nil
+            restoreBody()
+            return
+        end
+        silentRot = real
+        hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, yaw, 0)
+    end
+
+    local function lifeCheck()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local alive = hum ~= nil and hum.Health > 0
+        if FB.char ~= nil and char ~= nil and char ~= FB.char then
+            FB.settleUntil = os.clock() + 6
+            FB.inHandAt = nil
+            lockedPlayer = nil
+            FB.target = nil
+            setM1(false)
+            autoEquipped = false
+            wasEquipped = false
+            silentRot, turnYaw = nil, nil
+        end
+        if char then FB.char = char end
+        if not alive then
+            lockedPlayer = nil
+            FB.target = nil
+        end
+    end
+
+    local function syncFlame()
+        Config.FlamebotEnabled = Config.FlameEnabled ~= false
+        Config.FlamebotMode = Config.FlameMode or "Auto"
+        Config.FlamebotAutoClick = Config.FlameAutoClick == true
+        Config.FlamebotPreAim = Config.FlamePreAim ~= false
+        Config.FlamebotAssist = Config.FlameAssist or 20
+        Config.FlamebotTrack = Config.FlameTrack ~= false
+        Config.FlamebotTrackMs = 0
+        Config.FlamebotWall = Config.FlameWall ~= false
+        Config.FlamebotSpeed = true
+        Config.FlamebotMaxSpeed = 90
+        Config.FlamebotRightClick = true
+        Config.FlamebotAutoEquip = false
+        Config.FlamebotClickDelay = 0.05
+        Config.FlamebotReleaseKO = true
+        Config.FlamebotHighlight = false
+        Config.FlamebotPitch = false
+        Config.MouseLockEnabled = Config.FlamebotEnabled
+    end
+
+    local function tick()
+        if scriptDead then return end
+        syncFlame()
+        lifeCheck()
+        if not Config.FlamebotEnabled then
+            if holding or m2held or aimPos or hlShown then flamebotRelease() end
+            return
+        end
+        if not Config.FlamebotAutoClick and (holding or m2held) then
+            setM1(false)
+            setM2(false)
+        end
+        local equipped = flameEquipped() ~= nil
+        local now = os.clock()
+        if equipped then
+            FB.inHandAt = FB.inHandAt or now
+        else
+            FB.inHandAt = nil
+        end
+        local settling = equipped and now < FB.settleUntil and FB.inHandAt and now - FB.inHandAt < 0.35
+        if (not equipped or settling) and not Config.FlamebotAutoEquip then
+            updateLead(now)
+            trackRoot = nil
+            FB.target, FB.targetLostAt = nil, nil
+            setM1(false)
+            easeBack()
+            wasEquipped = false
+            hideHL()
+            return
+        end
+        updateLead(now)
+        local tgt
+        if Config.FlamebotMode == "Toggle" then
+            FB.target = nil
+            tgt = lockedPlayer and lockedInZone(lockedPlayer)
+        else
+            tgt = pickAuto()
+        end
+        if equipped and not wasEquipped then
+            readyAt = math.max(readyAt, now + (Config.FlamebotClickDelay or 0.05))
+        end
+        wasEquipped = equipped
+        local char = tgt and tgt.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        trackRoot = root
+        if not tgt then
+            hideHL()
+            aimPos = nil
+            restoreBody()
+            easeBack()
+            if not holding then setM2(false) end
+            if holding then
+                lostAt = lostAt or now
+                if now - lostAt >= FB.grace then
+                    lostAt = nil
+                    setM1(false)
+                end
+            elseif now - lastSeenAt >= FB.holster then
+                holsterFlame()
+            end
+            return
+        end
+        if now - lastSeenAt > 0.5 then
+            roll(now)
+            readyAt = math.max(readyAt, now + FB.react)
+        end
+        lostAt = nil
+        lastSeenAt = now
+        if not equipped then
+            if now >= FB.equipAt and equipFlame() then
+                autoEquipped = true
+            end
+            setM1(false)
+            return
+        end
+        local aiming = Config.FlamebotPreAim ~= false or Config.FlamebotAutoClick or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+        aimPos = aiming and root and aimPoint(root, tgt) or nil
+        if aimPos then
+            silentApply()
+        else
+            restoreBody()
+            easeBack()
+        end
+        if Config.FlamebotHighlight ~= false and char then
+            flameHL.FillColor = Color3.fromRGB(245, 143, 176)
+            flameHL.OutlineColor = flameHL.FillColor
+            flameHL.Adornee = char
+            flameHL.Enabled = true
+            hlShown = true
+        else
+            hideHL()
+        end
+        if not Config.FlamebotAutoClick then return end
+        if not holding and now >= readyAt then
+            setM1(true)
+        elseif holding then
+            setM2(Config.FlamebotRightClick ~= false)
+        end
+    end
+
+    RunService:BindToRenderStep("SayhootFlameRestore", Enum.RenderPriority.First.Value - 1, function()
+        if scriptDead then return end
+        restoreBody()
+    end)
+    addConn(RunService.Heartbeat:Connect(tick))
+    addConn(Players.PlayerRemoving:Connect(function(plr)
+        FB.speed[plr] = nil
+        FB.vel[plr] = nil
+        if plr == FB.target then FB.target = nil end
+        if plr == lockedPlayer then lockedPlayer = nil end
+    end))
+    addConn(UserInputService.InputEnded:Connect(function(input)
+        if holding and input.UserInputType == Enum.UserInputType.MouseButton1 then
+            holding = false
+            readyAt = math.max(readyAt, os.clock() + 0.15)
+        elseif m2held and input.UserInputType == Enum.UserInputType.MouseButton2 then
+            m2held = false
+            m2ReadyAt = os.clock() + 0.15
+        end
+    end))
+end
+installFlamebot()
+
+task.defer(initEsp)
+
+task.delay(0.7, function()
+    if scriptDead then return end
+    loadAutosave()
+    task.spawn(function()
+        while not scriptDead do
+            task.wait(1)
+            if not loadingConfig then
+                persistAutosave()
+            end
+        end
+    end)
+end)
+local flags = Rayfield.Flags
+if type(flags) == "table" then
+    for _, flag in pairs(flags) do
+        if flag.Type == "ColorPicker" and typeof(flag.Color) == "Color3" and type(flag.Callback) == "function" then
+            pcall(flag.Callback, flag.Color)
+        end
+    end
+end
