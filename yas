@@ -60,6 +60,27 @@ local function BuildUI()
         return p
     end
 
+    -- chevron drawn from two bars, pointing down (the font has no arrow glyphs); rotate the holder to aim it
+    local function chevron(parent, color)
+        local holder = Instance.new("Frame")
+        holder.Size = UDim2.new(0, 12, 0, 12)
+        holder.AnchorPoint = Vector2.new(0.5, 0.5)
+        holder.BackgroundTransparency = 1
+        holder.Parent = parent
+        for _, side in ipairs({-1, 1}) do
+            local bar = Instance.new("Frame")
+            bar.Size = UDim2.new(0, 7, 0, 2)
+            bar.AnchorPoint = Vector2.new(0.5, 0.5)
+            bar.Position = UDim2.new(0.5, side * 2, 0.5, 0)
+            bar.Rotation = -side * 45
+            bar.BackgroundColor3 = color
+            bar.BorderSizePixel = 0
+            bar.Parent = holder
+            corner(bar, 1)
+        end
+        return holder
+    end
+
     local lib = { Flags = {}, _rebinding = false }
 
     -- global-service connections the UI makes; Unload disconnects them
@@ -986,33 +1007,27 @@ local function BuildUI()
         local shown = true
         -- Resting position: left side of screen, vertically centered
         local SHOWN_POS  = UDim2.new(0, 28, 0.5, -250)
-        -- Hidden position: middle bottom (offscreen below), like putting a phone in your pocket
-        local HIDDEN_POS = UDim2.new(0.5, -180, 1, 60)
+        -- Hidden position: straight down off the bottom edge from wherever the window rests
+        local function below(pos)
+            return UDim2.new(pos.X.Scale, pos.X.Offset, 1, 60)
+        end
         -- where the window comes back to; updated on Hide so a dragged position survives
         local restPos = SHOWN_POS
         main.Position = SHOWN_POS
         window._SHOWN_POS = SHOWN_POS
-        window._HIDDEN_POS = HIDDEN_POS
-        -- two short rattles, like a phone buzzing with a notification; yields until done
+        -- one damped tilt back and forth, like a phone buzzing on a desk; yields until done
         local function buzz()
-            local base = main.Position
-            for _ = 1, 2 do
-                for i = 1, 6 do
-                    local dir = (i % 2 == 0) and 1 or -1
-                    main.Rotation = dir * 1.2
-                    main.Position = base + UDim2.fromOffset(dir * 3, 0)
-                    task.wait(0.03)
-                end
-                main.Rotation = 0
-                main.Position = base
-                task.wait(0.12)
+            for _, degrees in ipairs({-2.5, 2, -1.5, 1, -0.5, 0}) do
+                local t = TweenService:Create(main, TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Rotation = degrees})
+                t:Play()
+                t.Completed:Wait()
             end
         end
         function window:Show()
             if toggling or shown then return end
             toggling = true; shown = true
             main.Visible = true
-            main.Position = HIDDEN_POS
+            main.Position = below(restPos)
             local t = TweenService:Create(main, TweenInfo.new(0.62, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = restPos})
             t:Play()
             t.Completed:Connect(function()
@@ -1024,7 +1039,7 @@ local function BuildUI()
             if toggling or not shown then return end
             toggling = true; shown = false
             restPos = main.Position
-            local t = TweenService:Create(main, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = HIDDEN_POS})
+            local t = TweenService:Create(main, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(restPos)})
             t:Play()
             t.Completed:Connect(function()
                 main.Visible = false
@@ -1040,13 +1055,13 @@ local function BuildUI()
             {Color3.fromRGB(252, 193, 220), Color3.fromRGB(230, 170, 220)},
             {Color3.fromRGB(205, 175, 235), Color3.fromRGB(180, 160, 230)},
             {Color3.fromRGB(170, 200, 240), Color3.fromRGB(150, 180, 230)},
-            {Color3.fromRGB(255, 210, 180), Color3.fromRGB(245, 180, 170)},
+            {Color3.fromRGB(255, 168, 150), Color3.fromRGB(238, 128, 142)},
             {Color3.fromRGB(200, 230, 200), Color3.fromRGB(170, 215, 180)},
             {Color3.fromRGB(255, 230, 170), Color3.fromRGB(245, 200, 150)},
         }
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "⚡", Settings = "⚙", Configs = "❀" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "⚙", Configs = "❀" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -1255,11 +1270,14 @@ local function BuildUI()
             backBtn.Size = UDim2.new(0, 30, 0, 30)
             backBtn.Position = UDim2.new(0, 5, 0.5, -15)
             backBtn.BackgroundColor3 = PAL.white
-            backBtn.Text = "‹"
+            backBtn.Text = ""
             backBtn.TextColor3 = PAL.accent2
             backBtn.Font = FONT_BOLD; backBtn.TextSize = 22
             backBtn.AutoButtonColor = false
             backBtn.Parent = pageHdr
+            local backArrow = chevron(backBtn, PAL.accent2)
+            backArrow.Position = UDim2.new(0.5, 0, 0.5, 0)
+            backArrow.Rotation = 90
             corner(backBtn, 9); stroke(backBtn, PAL.text, 1, 0.6)
             backBtn.MouseEnter:Connect(function() TW(backBtn, 0.15, {BackgroundColor3 = PAL.accent1, TextColor3 = PAL.white}):Play() end)
             backBtn.MouseLeave:Connect(function() TW(backBtn, 0.15, {BackgroundColor3 = PAL.white, TextColor3 = PAL.accent2}):Play() end)
@@ -1647,14 +1665,8 @@ local function BuildUI()
                 vLbl.TextColor3 = PAL.accent2
                 vLbl.TextXAlignment = Enum.TextXAlignment.Right
                 vLbl.Parent = top
-                local arrow = Instance.new("TextLabel")
-                arrow.BackgroundTransparency = 1
-                arrow.Size = UDim2.new(0, 16, 1, 0)
-                arrow.Position = UDim2.new(1, -16, 0, 0)
-                arrow.Text = "▾"
-                arrow.Font = FONT_BOLD; arrow.TextSize = 13
-                arrow.TextColor3 = PAL.accent2
-                arrow.Parent = top
+                local arrow = chevron(top, PAL.accent2)
+                arrow.Position = UDim2.new(1, -8, 0.5, 0)
                 local list = Instance.new("Frame")
                 list.Size = UDim2.new(1, -16, 0, 0)
                 list.Position = UDim2.new(0, 8, 0, 40)
@@ -2082,8 +2094,8 @@ local function BuildUI()
         corner(barFill, 3)
         gradient(barFill, {PAL.accent1, PAL.accent2}, 0)
 
-        -- iPod enters from middle-bottom and slides up to its resting left-side position
-        main.Position = window._HIDDEN_POS
+        -- iPod rises straight up into its resting left-side position
+        main.Position = below(SHOWN_POS)
         TweenService:Create(main, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = window._SHOWN_POS}):Play()
         -- hold the toggle lock until the arrival buzz is over, so Hide can't fight it
         toggling = true
