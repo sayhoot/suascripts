@@ -900,8 +900,81 @@ local function BuildUI()
         pageChrome(home)
 
         -- Home wallpaper: soft gingham + drifting hearts/stars, behind the hero card and app grid
-        -- Backdrop shared by the home screen and every app page: gingham, soft light blobs, and
-        -- a tint that deepens toward the bottom
+        -- Wallpaper patterns, one per theme, drawn from Frames in the current palette. Nothing in a
+        -- pattern may be rotated: rotated objects escape the display's clipping.
+        local WALL_W, WALL_H = 336, 278
+        local wallPattern = "gingham"
+        local patternHosts = {}
+        local function drawPattern(host)
+            host:ClearAllChildren()
+            local function piece(x, y, w, h, color, transparency, round)
+                local f = Instance.new("Frame")
+                f.Position = UDim2.fromOffset(x, y)
+                f.Size = UDim2.fromOffset(w, h)
+                f.BackgroundColor3 = color
+                f.BackgroundTransparency = transparency
+                f.BorderSizePixel = 0
+                f.Parent = host
+                if round then corner(f, 999) end
+                return f
+            end
+            if wallPattern == "gingham" then
+                -- overlapping vertical + horizontal bands; the crossings read darker
+                for x = 12, 300, 48 do piece(x, 0, 24, WALL_H, PAL.accent1, 0.9) end
+                for y = 7, 247, 48 do piece(0, y, WALL_W, 24, PAL.accent1, 0.9) end
+            elseif wallPattern == "dots" then
+                -- strawberry seeds: staggered rows of dots
+                for row = 0, 7 do
+                    for col = 0, 8 do
+                        piece(col * 42 + (row % 2) * 21 - 8, row * 38 + 4, 10, 10, (row + col) % 3 == 0 and PAL.accent2 or PAL.accent1, 0.72, true)
+                    end
+                end
+            elseif wallPattern == "sunset" then
+                -- a low sun with bands of light stacking up to the horizon
+                piece(WALL_W / 2 - 110, WALL_H - 120, 220, 220, PAL.header1, 0.72, true)
+                piece(WALL_W / 2 - 70, WALL_H - 80, 140, 140, PAL.header2, 0.72, true)
+                for i = 0, 5 do piece(0, 40 + i * 34, WALL_W, 6 + i * 3, PAL.accent1, 0.86) end
+            elseif wallPattern == "awning" then
+                -- lemonade-stand awning: broad stripes with a scalloped edge
+                for x = 0, WALL_W, 56 do
+                    piece(x, 0, 28, WALL_H, PAL.accent1, 0.8)
+                    piece(x + 28, WALL_H - 26, 28, 28, PAL.accent2, 0.7, true)
+                    piece(x, WALL_H - 26, 28, 28, PAL.accent1, 0.6, true)
+                end
+            elseif wallPattern == "grid" then
+                -- neon city grid with lit cells
+                for x = 0, WALL_W, 24 do piece(x, 0, 1, WALL_H, PAL.text, 0.86) end
+                for y = 0, WALL_H, 24 do piece(0, y, WALL_W, 1, PAL.text, 0.86) end
+                for _, cell in ipairs({ {1, 2}, {4, 9}, {7, 3}, {10, 7}, {12, 1}, {2, 10}, {9, 10}, {12, 5}, {5, 5} }) do
+                    piece(cell[1] * 24 + 1, cell[2] * 24 + 1, 23, 23, PAL.accent3, 0.45)
+                end
+            elseif wallPattern == "waves" then
+                -- three rows of scalloped waves at the bottom, bubbles rising above
+                for band, color in ipairs({ PAL.accent2, PAL.accent1, PAL.header2 }) do
+                    for i = -1, 8 do
+                        piece(i * 44 + (band % 2) * 22, WALL_H - 104 + band * 30, 56, 56, color, 0.74, true)
+                    end
+                end
+                for _, bubble in ipairs({ {30, 120, 14}, {70, 60, 8}, {250, 90, 16}, {290, 150, 9}, {170, 40, 10}, {120, 140, 6} }) do
+                    local ring = piece(bubble[1], bubble[2], bubble[3], bubble[3], PAL.white, 0.7, true)
+                    stroke(ring, PAL.accent1, 1.5, 0.4)
+                end
+            elseif wallPattern == "checker" then
+                for row = 0, 5 do
+                    for col = 0, 6 do
+                        if (row + col) % 2 == 0 then piece(col * 48, row * 48 - 5, 48, 48, PAL.accent1, 0.84) end
+                    end
+                end
+            elseif wallPattern == "pinstripe" then
+                -- brushed metal: hairlines
+                for y = 0, WALL_H, 6 do piece(0, y, WALL_W, 1, PAL.text, 0.93) end
+            else
+                error("unknown wallpaper pattern: " .. tostring(wallPattern))
+            end
+        end
+
+        -- Backdrop shared by the home screen and every app page: the theme's pattern, soft light
+        -- blobs, and a tint that deepens toward the bottom
         local function backdrop(parent)
             local wall = Instance.new("Frame")
             wall.Size = UDim2.new(1, 0, 1, 0)
@@ -910,18 +983,12 @@ local function BuildUI()
             wall.ZIndex = 0
             wall.ClipsDescendants = true
             wall.Parent = parent
-            local function stripe(size, pos)
-                local s = Instance.new("Frame")
-                s.Size = size
-                s.Position = pos
-                s.BackgroundColor3 = PAL.accent1
-                s.BackgroundTransparency = 0.9
-                s.BorderSizePixel = 0
-                s.Parent = wall
-            end
-            -- overlapping vertical + horizontal bands; the crossings read darker, like gingham
-            for x = 12, 300, 48 do stripe(UDim2.new(0, 24, 1, 0), UDim2.new(0, x, 0, 0)) end
-            for y = 7, 247, 48 do stripe(UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0, y)) end
+            local pattern = Instance.new("Frame")
+            pattern.Size = UDim2.new(1, 0, 1, 0)
+            pattern.BackgroundTransparency = 1
+            pattern.Parent = wall
+            patternHosts[#patternHosts + 1] = pattern
+            drawPattern(pattern)
             -- x, y, diameter, colour
             for _, blob in ipairs({
                 {-30, 150, 130, PAL.accent3}, {230, -40, 120, PAL.accent1},
@@ -1338,10 +1405,10 @@ local function BuildUI()
             E = Color3.fromRGB(184, 184, 204),
         }
         -- A theme is a hand-picked palette (pal), shell colours (pod: highlight, body, shade), six app
-        -- colours (skins) and its pixel sprites. hue and gamma re-tint the leftover detail colours.
+        -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
         local THEMES = {
             {
-                name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1,
+                name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1, pattern = "gingham",
                 pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
                 pal = {
                     bg = Color3.fromRGB(252, 240, 234),
@@ -1402,7 +1469,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5,
+                name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5, pattern = "dots",
                 pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
                 pal = {
                     bg = Color3.fromRGB(255, 244, 232),
@@ -1466,7 +1533,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45,
+                name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45, pattern = "sunset",
                 pod = { Color3.fromRGB(255, 196, 116), Color3.fromRGB(250, 152, 64), Color3.fromRGB(226, 110, 40) },
                 pal = {
                     bg = Color3.fromRGB(255, 246, 226),
@@ -1528,7 +1595,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45,
+                name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45, pattern = "awning",
                 pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
                 pal = {
                     bg = Color3.fromRGB(255, 251, 224),
@@ -1601,7 +1668,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Green", tag = "neo city", hue = 76, gamma = 0.4,
+                name = "Green", tag = "neo city", hue = 76, gamma = 0.4, pattern = "grid", charmText = { "NCT", "127" },
                 pod = { Color3.fromRGB(216, 255, 112), Color3.fromRGB(190, 244, 60), Color3.fromRGB(148, 206, 28) },
                 pal = {
                     bg = Color3.fromRGB(244, 250, 230),
@@ -1662,7 +1729,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45,
+                name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45, pattern = "waves",
                 pod = { Color3.fromRGB(144, 202, 250), Color3.fromRGB(86, 158, 236), Color3.fromRGB(50, 108, 204) },
                 pal = {
                     bg = Color3.fromRGB(236, 248, 252),
@@ -1718,7 +1785,7 @@ local function BuildUI()
                 },
             },
             {
-                name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45,
+                name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45, pattern = "checker",
                 pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
                 pal = {
                     bg = Color3.fromRGB(246, 238, 252),
@@ -1778,6 +1845,67 @@ local function BuildUI()
                     },
                 },
             },
+            {
+                name = "iPod", tag = "classic white", hue = 230, gamma = 1.8, pattern = "pinstripe", darkText = true,
+                pod = { Color3.fromRGB(250, 250, 252), Color3.fromRGB(236, 236, 240), Color3.fromRGB(204, 204, 214) },
+                pal = {
+                    bg = Color3.fromRGB(244, 244, 247),
+                    panel = Color3.fromRGB(252, 252, 253),
+                    soft = Color3.fromRGB(232, 232, 238),
+                    header1 = Color3.fromRGB(168, 170, 182),
+                    header2 = Color3.fromRGB(118, 120, 134),
+                    accent1 = Color3.fromRGB(98, 100, 114),
+                    accent2 = Color3.fromRGB(60, 140, 230),
+                    accent3 = Color3.fromRGB(172, 174, 186),
+                    text = Color3.fromRGB(50, 50, 58),
+                    textSoft = Color3.fromRGB(140, 140, 152),
+                    stroke = Color3.fromRGB(212, 212, 222),
+                    track = Color3.fromRGB(226, 226, 234),
+                    off = Color3.fromRGB(202, 202, 212),
+                },
+                skins = {
+                    { Color3.fromRGB(150, 152, 164), Color3.fromRGB(110, 112, 126) },
+                    { Color3.fromRGB(96, 160, 236), Color3.fromRGB(56, 120, 210) },
+                    { Color3.fromRGB(186, 188, 198), Color3.fromRGB(148, 150, 162) },
+                    { Color3.fromRGB(92, 94, 106), Color3.fromRGB(56, 58, 68) },
+                    { Color3.fromRGB(122, 182, 240), Color3.fromRGB(82, 142, 214) },
+                    { Color3.fromRGB(174, 176, 188), Color3.fromRGB(138, 140, 154) },
+                },
+                sprites = {
+                    { -- ipod
+                        "...kkkkkkkkkk...",
+                        "..kwwwwwwwwwwk..",
+                        "..kwkkkkkkkkwk..",
+                        "..kwkcccccckwk..",
+                        "..kwkcwccccKwk..",
+                        "..kwkcccccckwk..",
+                        "..kwkkkkkkkkwk..",
+                        "..kwwwwwwwwwwk..",
+                        "..kwwwEEEEwwwk..",
+                        "..kwwEeeeeEwwk..",
+                        "..kwwEeEEeEwwk..",
+                        "..kwwEeeeeEwwk..",
+                        "..kwwwEEEEwwwk..",
+                        "..kwwwwwwwwwek..",
+                        "...kkkkkkkkkk...",
+                    },
+                    { -- note
+                        ".....kkkkkkkkkk.",
+                        ".....kbbbbbbbbk.",
+                        ".....kbkkkkkkbk.",
+                        ".....kbk....kbk.",
+                        ".....kbk....kbk.",
+                        ".....kbk....kbk.",
+                        ".....kbk....kbk.",
+                        "..kkkkbk.kkkkbk.",
+                        ".kbbbbbkkbbbbbk.",
+                        "kbcbbbbkbcbbbbk.",
+                        "kbbbbbbkbbbbbbk.",
+                        ".kbbbbk.kbbbbk..",
+                        "..kkkk...kkkk...",
+                    },
+                },
+            },
         }
         local theme = THEMES[1]
         local function drawSprite(parent, rows, pos, px)
@@ -1811,11 +1939,30 @@ local function BuildUI()
         -- a spot is a place that always shows sprite number `which` of the current theme (wrapping round)
         local spriteSpots, liveSprites = {}, {}
         local function drawSpot(spot)
+            local text = spot.charm and theme.charmText and theme.charmText[spot.which]
+            if text then
+                -- lettering tile instead of a sprite, sized like a sprite at this spot's scale
+                local tile = Instance.new("TextLabel")
+                tile.Size = UDim2.fromOffset(16 * spot.px, 16 * spot.px)
+                tile.Position = spot.pos
+                tile.BackgroundColor3 = SPRITE_COLORS.K
+                tile.BorderSizePixel = 0
+                tile.Text = text
+                tile.Font = Enum.Font.GothamBlack
+                tile.TextScaled = true
+                tile.TextColor3 = SPRITE_COLORS.l
+                tile:SetAttribute("NoTheme", true)
+                tile.Parent = spot.parent
+                corner(tile, 10)
+                pad(tile, 5)
+                liveSprites[#liveSprites + 1] = tile
+                return
+            end
             local sprites = theme.sprites
             liveSprites[#liveSprites + 1] = drawSprite(spot.parent, sprites[(spot.which - 1) % #sprites + 1], spot.pos, spot.px)
         end
-        local function addSpot(parent, which, pos, px)
-            local spot = { parent = parent, which = which, pos = pos, px = px }
+        local function addSpot(parent, which, pos, px, isCharm)
+            local spot = { parent = parent, which = which, pos = pos, px = px, charm = isCharm }
             spriteSpots[#spriteSpots + 1] = spot
             drawSpot(spot)
         end
@@ -1825,44 +1972,76 @@ local function BuildUI()
             for _, spot in ipairs(spriteSpots) do drawSpot(spot) end
         end
 
-        -- Charms: two straps hang from a lanyard loop on the right edge and sway
+        -- Charms: two silver chains hang from a ring on the right edge and sway; each ends in an acrylic tag
         local LOOP_Y = 64
-        local lanyard = Instance.new("Frame")
-        lanyard.Size = UDim2.new(0, 10, 0, 10)
-        lanyard.Position = UDim2.new(1, -4, 0, LOOP_Y - 5)
-        lanyard.BackgroundTransparency = 1
-        lanyard.Parent = main
-        corner(lanyard, 5)
-        stroke(lanyard, Color3.fromRGB(150, 130, 160), 2)
-        local CHARM_PX = 3
-        local function charm(which, length, fromDeg, toDeg, period)
-            -- GUI rotation pivots on the centre, so the arm is twice the strap length with the strap in its lower half
+        local METAL = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 250, 255)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(176, 180, 196)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 124, 142)),
+        })
+        -- a hollow metal ring or link; the metal stays silver in every theme
+        local function metalRing(parent, x, y, w, h, thickness)
+            local ring = Instance.new("Frame")
+            ring.Position = UDim2.new(0.5, x - w / 2, 0.5, y)
+            ring.Size = UDim2.new(0, w, 0, h)
+            ring.BackgroundTransparency = 1
+            ring:SetAttribute("NoTheme", true)
+            ring.Parent = parent
+            corner(ring, 999)
+            local edge = stroke(ring, PAL.white, thickness)
+            gradient(edge, METAL, 60)
+            return ring
+        end
+        local CHARM_PX, TAG, LINK = 3, 58, 7
+        local function charm(which, links, fromDeg, toDeg, period)
+            local length = links * LINK
+            -- GUI rotation pivots on the centre, so the arm is twice the chain length with the chain in its lower half
             local arm = Instance.new("Frame")
             arm.AnchorPoint = Vector2.new(0.5, 0.5)
-            arm.Size = UDim2.new(0, 16 * CHARM_PX, 0, (length + 8 + 16 * CHARM_PX) * 2)
+            arm.Size = UDim2.new(0, TAG, 0, (length + 8 + TAG) * 2)
             arm.Position = UDim2.new(1, 1, 0, LOOP_Y)
             arm.BackgroundTransparency = 1
             arm.Rotation = fromDeg
             arm.Parent = main
-            local cord = Instance.new("Frame")
-            cord.Size = UDim2.new(0, 2, 0, length)
-            cord.Position = UDim2.new(0.5, -1, 0.5, 0)
-            cord.BackgroundColor3 = PAL.accent2
-            cord.BorderSizePixel = 0
-            cord.Parent = arm
-            local bead = Instance.new("Frame")
-            bead.Size = UDim2.new(0, 8, 0, 8)
-            bead.Position = UDim2.new(0.5, -4, 0.5, length - 2)
-            bead.BackgroundColor3 = PAL.white
-            bead.BorderSizePixel = 0
-            bead.Parent = arm
-            corner(bead, 4)
-            stroke(bead, PAL.accent1, 1.5)
-            addSpot(arm, which, UDim2.new(0, 0, 0.5, length + 8), CHARM_PX)
+            -- chain: oval links seen face-on alternate with links seen edge-on, each hooked into the last
+            for i = 0, links - 1 do
+                if i % 2 == 0 then
+                    metalRing(arm, 0, i * LINK - 1, 7, LINK + 3, 1.5)
+                else
+                    local edgeOn = metalRing(arm, 0, i * LINK - 1, 2, LINK + 3, 1)
+                    edgeOn.BackgroundTransparency = 0
+                    edgeOn.BackgroundColor3 = Color3.fromRGB(176, 180, 196)
+                end
+            end
+            metalRing(arm, 0, length - 1, 11, 11, 2)
+            -- acrylic tag: clear plate with a bright edge, an eyelet and a gloss streak
+            local tag = Instance.new("Frame")
+            tag.Size = UDim2.new(0, TAG, 0, TAG)
+            tag.Position = UDim2.new(0, 0, 0.5, length + 7)
+            tag.BackgroundColor3 = PAL.white
+            tag.BackgroundTransparency = 0.12
+            tag.BorderSizePixel = 0
+            tag.Parent = arm
+            corner(tag, 16)
+            local tagEdge = stroke(tag, PAL.white, 2)
+            gradient(tagEdge, {PAL.white, PAL.accent1}, 90)
+            addSpot(tag, which, UDim2.fromOffset((TAG - 16 * CHARM_PX) / 2, (TAG - 16 * CHARM_PX) / 2 + 2), CHARM_PX, true)
+            local streak = Instance.new("Frame")
+            streak.Size = UDim2.new(1, -12, 0.4, 0)
+            streak.Position = UDim2.new(0, 6, 0, 4)
+            streak.BackgroundColor3 = PAL.white
+            streak.BorderSizePixel = 0
+            streak.ZIndex = 2
+            streak.Parent = tag
+            corner(streak, 12)
+            local streakGrad = Instance.new("UIGradient", streak)
+            streakGrad.Transparency = NumberSequence.new(0.55, 1)
+            streakGrad.Rotation = 90
             TweenService:Create(arm, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = toDeg}):Play()
         end
-        charm(1, 24, -26, -14, 2.4)
-        charm(2, 96, -12, -5, 3.1)
+        metalRing(main, 0, 0, 13, 13, 2.5).Position = UDim2.new(1, -6, 0, LOOP_Y - 6)
+        charm(1, 4, -28, -16, 2.4)
+        charm(2, 14, -13, -6, 3.1)
 
         local userTabs = 0
         function window:CreateTab(name, _icon)
@@ -2990,15 +3169,17 @@ local function BuildUI()
             end
             for _, tb in ipairs(window._tabs) do tb._paint() end
             redrawSprites()
+            wallPattern = t.pattern
+            for _, host in ipairs(patternHosts) do drawPattern(host) end
             refreshCards()
         end
 
         -- Themes page: one card per theme, painted in that theme's own colours
         local themesTab = window:CreateTab("Themes")
         themesTab:CreateSection("pick your iPod")
-        local CARD_H, HERO_H, CARD_GAP = 104, 92, 8
+        local CARD_H, CARD_GAP = 104, 8
         local cardArea = Instance.new("Frame")
-        cardArea.Size = UDim2.new(1, 0, 0, HERO_H + 3 * (CARD_H + CARD_GAP))
+        cardArea.Size = UDim2.new(1, 0, 0, math.ceil(#THEMES / 2) * (CARD_H + CARD_GAP))
         cardArea.BackgroundTransparency = 1
         cardArea.Parent = themesTab._page
         local cards = {}
@@ -3048,9 +3229,9 @@ local function BuildUI()
                 l.Size = UDim2.new(1, -78, 0, size + 2)
                 l.Text = text
                 l.Font = font; l.TextSize = size
-                l.TextColor3 = PAL.white
+                l.TextColor3 = t.darkText and shade or PAL.white
                 l.TextStrokeColor3 = shade
-                l.TextStrokeTransparency = 0.55
+                l.TextStrokeTransparency = t.darkText and 1 or 0.55
                 l.TextXAlignment = Enum.TextXAlignment.Left
                 l.TextTruncate = Enum.TextTruncate.AtEnd
                 l.Parent = card
@@ -3098,11 +3279,9 @@ local function BuildUI()
                 c.ring.Transparency = on and 0 or 0.4
             end
         end
-        -- the original gets a full-width card, the six colours sit in two columns under it
-        themeCard(THEMES[1], UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, HERO_H))
-        for i = 2, #THEMES do
-            local col, row = (i - 2) % 2, math.floor((i - 2) / 2)
-            themeCard(THEMES[i], UDim2.new(col * 0.5, col * 4, 0, HERO_H + CARD_GAP + row * (CARD_H + CARD_GAP)), UDim2.new(0.5, -4, 0, CARD_H))
+        for i, t in ipairs(THEMES) do
+            local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+            themeCard(t, UDim2.new(col * 0.5, col * 4, 0, row * (CARD_H + CARD_GAP)), UDim2.new(0.5, -4, 0, CARD_H))
         end
         refreshCards()
 
