@@ -105,7 +105,7 @@ local function BuildUI()
         card.Size = UDim2.new(1, 0, 1, 0)
         card.BackgroundColor3 = PAL.panel
         card.BorderSizePixel = 0
-        card.Position = UDim2.new(1, 20, 0, 0)
+        card.Position = UDim2.new(0, 0, -1, -70)
         card.Parent = holder
         corner(card, 12)
         stroke(card, PAL.accent1, 1.4)
@@ -139,7 +139,7 @@ local function BuildUI()
         TW(card, 0.3, {Position = UDim2.new(0, 0, 0, 0)}):Play()
         task.delay(tonumber(data.Duration) or 3, function()
             if not holder.Parent then return end
-            local t = TW(card, 0.25, {Position = UDim2.new(1, 20, 0, 0)})
+            local t = TW(card, 0.25, {Position = UDim2.new(0, 0, -1, -70)})
             t:Play(); t.Completed:Wait()
             holder:Destroy()
         end)
@@ -342,10 +342,9 @@ local function BuildUI()
         self._root = root
 
         local notifyHost = Instance.new("Frame")
-        notifyHost.Size = UDim2.new(0, 280, 1, -40)
-        notifyHost.Position = UDim2.new(1, -300, 0, 20)
         notifyHost.BackgroundTransparency = 1
-        notifyHost.Parent = root
+        notifyHost.ClipsDescendants = true
+        notifyHost.ZIndex = 36
         local nhLayout = Instance.new("UIListLayout", notifyHost)
         nhLayout.Padding = UDim.new(0, 8)
         nhLayout.VerticalAlignment = Enum.VerticalAlignment.Top
@@ -404,6 +403,48 @@ local function BuildUI()
         local sheenGrad = Instance.new("UIGradient", sheen)
         sheenGrad.Transparency = NumberSequence.new(0.8, 1)
         sheenGrad.Rotation = 90
+        -- side shading: both edges fall away from the light, so the shell reads as curved
+        local sides = Instance.new("Frame")
+        sides.Size = UDim2.new(1, 0, 1, 0)
+        sides.BackgroundColor3 = Color3.fromRGB(120, 60, 100)
+        sides.BorderSizePixel = 0
+        sides.ZIndex = 0
+        sides.Parent = main
+        corner(sides, 32)
+        local sidesGrad = Instance.new("UIGradient", sides)
+        sidesGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.72),
+            NumberSequenceKeypoint.new(0.1, 1),
+            NumberSequenceKeypoint.new(0.88, 1),
+            NumberSequenceKeypoint.new(1, 0.6),
+        })
+        -- brushed finish: faint horizontal bands down the shell
+        for y = 6, 494, 4 do
+            local band = Instance.new("Frame")
+            band.Size = UDim2.new(1, -36, 0, 1)
+            band.Position = UDim2.new(0, 18, 0, y)
+            band.BackgroundColor3 = PAL.white
+            band.BackgroundTransparency = 0.9
+            band.BorderSizePixel = 0
+            band.ZIndex = 0
+            band.Parent = main
+        end
+        -- engraved lettering under the display corners: dark letters with a light edge below
+        for _, mark in ipairs({ {"sayhoot", 22, Enum.TextXAlignment.Left}, {"8GB", -102, Enum.TextXAlignment.Right} }) do
+            for _, layer in ipairs({ {1, PAL.white, 0.4}, {0, Color3.fromRGB(176, 110, 150), 0} }) do
+                local t = Instance.new("TextLabel")
+                t.BackgroundTransparency = 1
+                t.Size = UDim2.new(0, 80, 0, 12)
+                t.Position = UDim2.new(mark[2] < 0 and 1 or 0, mark[2], 1, -30 + layer[1])
+                t.Text = mark[1]
+                t.Font = FONT_BOLD; t.TextSize = 9
+                t.TextColor3 = layer[2]
+                t.TextTransparency = layer[3]
+                t.TextXAlignment = mark[3]
+                t.ZIndex = 0
+                t.Parent = main
+            end
+        end
         -- underside: the shell darkens toward the bottom edge
         local underside = Instance.new("Frame")
         underside.Size = UDim2.new(1, 0, 0.45, 0)
@@ -428,7 +469,6 @@ local function BuildUI()
         -- Sync shadow to main every frame (position, size, visibility)
         track(RunServiceUI.RenderStepped:Connect(function()
             shadow.Visible = main.Visible
-            shadow.Rotation = main.Rotation
             shadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 8, main.Position.Y.Scale, main.Position.Y.Offset + 4)
             shadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 16, main.Size.Y.Scale, main.Size.Y.Offset + 16)
         end))
@@ -611,18 +651,7 @@ local function BuildUI()
         corner(wheel, 999)
         gradient(wheel, {PAL.soft, PAL.panel}, 135)
         stroke(wheel, PAL.accent1, 2, 0.3)
-        -- light catching the top of the wheel, and a groove around the centre button
-        local wheelGloss = Instance.new("Frame")
-        wheelGloss.Size = UDim2.new(1, -16, 0.5, 0)
-        wheelGloss.Position = UDim2.new(0, 8, 0, 4)
-        wheelGloss.BackgroundColor3 = PAL.white
-        wheelGloss.BorderSizePixel = 0
-        wheelGloss.ZIndex = 0
-        wheelGloss.Parent = wheel
-        corner(wheelGloss, 999)
-        local wheelGlossGrad = Instance.new("UIGradient", wheelGloss)
-        wheelGlossGrad.Transparency = NumberSequence.new(0.35, 1)
-        wheelGlossGrad.Rotation = 90
+        -- groove around the centre button
         local groove = Instance.new("Frame")
         groove.Size = UDim2.new(0, 68, 0, 68)
         groove.Position = UDim2.new(0.5, -34, 0.5, -34)
@@ -655,8 +684,8 @@ local function BuildUI()
 
         -- Twinkling sparkles beside the wheel, mirrored left/right so the wheel stays the focus
         for _, s in ipairs({
-            {"✦", 32, 30, 14, 1.6}, {"♡", 54, 108, 11, 2.3},
-            {"✦", 288, 30, 14, 1.9}, {"♡", 266, 108, 11, 2.6},
+            {"♥", 32, 30, 14, 1.6}, {"♡", 54, 108, 11, 2.3},
+            {"♥", 288, 30, 14, 1.9}, {"♡", 266, 108, 11, 2.6},
         }) do
             local sp = Instance.new("TextLabel")
             sp.BackgroundTransparency = 1
@@ -820,6 +849,22 @@ local function BuildUI()
             NumberSequenceKeypoint.new(1, 1),
         })
         glareGrad.Rotation = 35
+
+        -- notification banners live at the top of the display, above the glass and under the screen-off cover
+        notifyHost.Size = UDim2.new(1, -40, 0, DISPLAY_BOTTOM - DISPLAY_TOP - 12)
+        notifyHost.Position = UDim2.new(0, 20, 0, DISPLAY_TOP + 6)
+        notifyHost.Parent = main
+        -- inner shadow: the display sits below the glass edge
+        local inset = Instance.new("Frame")
+        inset.Size = UDim2.new(1, -24, 0, 12)
+        inset.Position = UDim2.new(0, 12, 0, DISPLAY_TOP)
+        inset.BackgroundColor3 = Color3.new(0, 0, 0)
+        inset.BorderSizePixel = 0
+        inset.ZIndex = 34
+        inset.Parent = main
+        local insetGrad = Instance.new("UIGradient", inset)
+        insetGrad.Transparency = NumberSequence.new(0.78, 1)
+        insetGrad.Rotation = 90
 
         -- mute switch + volume up/down on the left edge (the power button is wired up next to window:Hide)
         nubFrame(main, UDim2.new(0, -6, 0, 52), UDim2.new(0, 4, 0, 18))
@@ -1084,10 +1129,12 @@ local function BuildUI()
         local restPos = SHOWN_POS
         main.Position = SHOWN_POS
         window._SHOWN_POS = SHOWN_POS
-        -- one damped tilt back and forth, like a phone buzzing on a desk; yields until done
+        -- damped side-to-side shake; yields until done. Never rotate main: rotation turns off
+        -- ClipsDescendants, and the open page spills out of the display
         local function buzz()
-            for _, degrees in ipairs({-2.5, 2, -1.5, 1, -0.5, 0}) do
-                local t = TweenService:Create(main, TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Rotation = degrees})
+            local base = main.Position
+            for _, dx in ipairs({-5, 4, -3, 2, -1, 0}) do
+                local t = TweenService:Create(main, TweenInfo.new(0.04, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Position = base + UDim2.fromOffset(dx, 0)})
                 t:Play()
                 t.Completed:Wait()
             end
