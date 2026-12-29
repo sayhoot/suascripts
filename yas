@@ -1483,15 +1483,6 @@ local function BuildUI()
             end
         end)
 
-        local APP_TAGLINES = {
-            FlameLock = "lock in ♡",
-            Character = "go under",
-            ESP       = "i see u",
-            Macros    = "busy fingers",
-            Settings  = "make it yours",
-            Configs   = "save ur faves",
-        }
-
         -- the app grid is a pager: PREV / NEXT on the wheel flip between pages of six apps
         local APPS_PER_PAGE = 6
         local grid = Instance.new("Frame")
@@ -2773,7 +2764,6 @@ local function BuildUI()
             lbl.TextWrapped = true
             lbl.Parent = appBtn
 
-            local tagline = APP_TAGLINES[name]
             local tilt = (idx % 2 == 0) and 5 or -5
             appBtn.MouseEnter:Connect(function()
                 TW(iconBg, 0.2, {Size = UDim2.new(0, 66, 0, 66), Position = UDim2.new(0.5, -33, 0, -1), Rotation = tilt}):Play()
@@ -2869,19 +2859,6 @@ local function BuildUI()
             pageTitle.TextStrokeColor3 = PAL.text
             pageTitle.TextXAlignment = Enum.TextXAlignment.Left
             pageTitle.Parent = pageHdr
-
-            if tagline then
-                local pageTag = Instance.new("TextLabel")
-                pageTag.BackgroundTransparency = 1
-                pageTag.Size = UDim2.new(0, 110, 1, 0)
-                pageTag.Position = UDim2.new(1, -120, 0, 0)
-                pageTag.Text = tagline
-                pageTag.Font = FONT; pageTag.TextSize = 10
-                pageTag.TextColor3 = PAL.white
-                pageTag.TextTransparency = 0.15
-                pageTag.TextXAlignment = Enum.TextXAlignment.Right
-                pageTag.Parent = pageHdr
-            end
 
             local page = Instance.new("ScrollingFrame")
             -- The scroll area is a little wider than the rows and padded back in, so the rows
