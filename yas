@@ -1,11 +1,17 @@
 -- Sayhoot Phone UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
+-- Spotify sync: the client ID of your app at developer.spotify.com/dashboard, and the redirect URI
+-- registered on that app. Nothing has to be listening on the redirect address.
+local SPOTIFY_CLIENT_ID = ""
+local SPOTIFY_REDIRECT_URI = "http://127.0.0.1:8888/callback"
+
 local function BuildUI()
     local TweenService = game:GetService("TweenService")
     local UIS = game:GetService("UserInputService")
     local RunServiceUI = game:GetService("RunService")
     local CoreGui = game:GetService("CoreGui")
+    local HttpService = game:GetService("HttpService")
 
     local PAL = {
         bg       = Color3.fromRGB(252, 240, 234),
@@ -580,12 +586,13 @@ local function BuildUI()
             track(UIS.InputBegan:Connect(function(i)
                 if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
                 if not main.Visible then return end
-                local mouse = UIS:GetMouseLocation()
-                local at, size = mouse - main.AbsolutePosition, main.AbsoluteSize
+                -- the press's own position shares AbsolutePosition's coordinates; GetMouseLocation is shifted
+                -- down by the top bar's inset, which put the "display" test over the top of the shell
+                local at, size = Vector2.new(i.Position.X, i.Position.Y) - main.AbsolutePosition, main.AbsoluteSize
                 if at.X < -GRAB_MARGIN or at.Y < -GRAB_MARGIN or at.X > size.X + GRAB_MARGIN or at.Y > size.Y + GRAB_MARGIN then return end
                 -- the display keeps its own input (sliders, scrolling)
                 if at.X >= DISPLAY_SIDE and at.X <= size.X - DISPLAY_SIDE and at.Y >= DISPLAY_TOP and at.Y <= DISPLAY_BOTTOM then return end
-                pressed, dragging, startPos, startMouse = true, false, main.Position, mouse
+                pressed, dragging, startPos, startMouse = true, false, main.Position, UIS:GetMouseLocation()
             end))
             track(UIS.InputEnded:Connect(function(i)
                 if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -1329,103 +1336,131 @@ local function BuildUI()
         gradient(hero, {PAL.header1, PAL.header2}, 60)
         stroke(hero, PAL.white, 1.5, 0.5)
 
+        -- Now playing card: cover, song, artist and progress. The Spotify sync further down feeds it.
         local heroIcon = Instance.new("Frame")
         heroIcon.Size = UDim2.new(0, 36, 0, 36)
         heroIcon.Position = UDim2.new(0, 10, 0.5, -18)
         heroIcon.BackgroundColor3 = PAL.white
         heroIcon.BorderSizePixel = 0
         heroIcon.Parent = hero
-        corner(heroIcon, 12)
+        corner(heroIcon, 8)
         gradient(heroIcon, {PAL.white, PAL.soft}, 90)
-        local heroIconTxt = Instance.new("TextLabel")
-        heroIconTxt.BackgroundTransparency = 1
-        heroIconTxt.Size = UDim2.new(1, 0, 1, 0)
-        heroIconTxt.Text = "^_^"
-        heroIconTxt.TextColor3 = PAL.accent2
-        heroIconTxt.Font = FONT_BOLD; heroIconTxt.TextSize = 13
-        heroIconTxt.Parent = heroIcon
+        -- a note stands in until a cover is loaded
+        local coverNote = Instance.new("TextLabel")
+        coverNote.BackgroundTransparency = 1
+        coverNote.Size = UDim2.new(1, 0, 1, 0)
+        coverNote.Text = "♪"
+        coverNote.TextColor3 = PAL.accent2
+        coverNote.Font = FONT_BOLD; coverNote.TextSize = 18
+        coverNote.Parent = heroIcon
+        local cover = Instance.new("ImageLabel")
+        cover.Size = UDim2.new(1, 0, 1, 0)
+        cover.BackgroundTransparency = 1
+        cover.ScaleType = Enum.ScaleType.Crop
+        cover.Visible = false
+        cover.Parent = heroIcon
+        corner(cover, 8)
+        local function setCover(image)
+            cover.Image = image or ""
+            cover.Visible = image ~= nil
+            coverNote.Visible = image == nil
+        end
 
-        local hour = os.date("*t").hour
-        local greet = (hour < 5 and "up late") or (hour < 12 and "good morning") or (hour < 18 and "good afternoon") or "good evening"
+        local songTitle = Instance.new("TextLabel")
+        songTitle.BackgroundTransparency = 1
+        songTitle.Position = UDim2.new(0, 54, 0, 6)
+        songTitle.Size = UDim2.new(1, -86, 0, 16)
+        songTitle.Text = ""
+        songTitle.TextTruncate = Enum.TextTruncate.AtEnd
+        songTitle.Font = FONT_BOLD; songTitle.TextSize = 13
+        songTitle.TextColor3 = PAL.white
+        songTitle.TextStrokeTransparency = 0.5
+        songTitle.TextStrokeColor3 = PAL.text
+        songTitle.TextXAlignment = Enum.TextXAlignment.Left
+        songTitle.Parent = hero
 
-        local heroHello = Instance.new("TextLabel")
-        heroHello.BackgroundTransparency = 1
-        heroHello.Position = UDim2.new(0, 54, 0, 8)
-        heroHello.Size = UDim2.new(1, -62, 0, 18)
-        heroHello.Text = greet .. ", " .. (LocalPlayer.DisplayName or "friend") .. " ♡"
-        heroHello.TextTruncate = Enum.TextTruncate.AtEnd
-        heroHello.Font = FONT_BOLD; heroHello.TextSize = 13
-        heroHello.TextColor3 = PAL.white
-        heroHello.TextStrokeTransparency = 0.5
-        heroHello.TextStrokeColor3 = PAL.text
-        heroHello.TextXAlignment = Enum.TextXAlignment.Left
-        heroHello.Parent = hero
+        local songArtist = Instance.new("TextLabel")
+        songArtist.BackgroundTransparency = 1
+        songArtist.Position = UDim2.new(0, 54, 0, 22)
+        songArtist.Size = UDim2.new(1, -86, 0, 13)
+        songArtist.Text = ""
+        songArtist.Font = FONT; songArtist.TextSize = 10
+        songArtist.TextColor3 = PAL.white
+        songArtist.TextTransparency = 0.2
+        songArtist.TextXAlignment = Enum.TextXAlignment.Left
+        songArtist.TextTruncate = Enum.TextTruncate.AtEnd
+        songArtist.Parent = hero
 
-        local heroSub = Instance.new("TextLabel")
-        heroSub.BackgroundTransparency = 1
-        heroSub.Position = UDim2.new(0, 54, 0, 28)
-        heroSub.Size = UDim2.new(1, -62, 0, 16)
-        heroSub.Text = "pick an app ♡"
-        heroSub.Font = FONT; heroSub.TextSize = 10
-        heroSub.TextColor3 = PAL.white
-        heroSub.TextTransparency = 0.2
-        heroSub.TextXAlignment = Enum.TextXAlignment.Left
-        heroSub.TextTruncate = Enum.TextTruncate.AtEnd
-        heroSub.Parent = hero
+        local songBar = Instance.new("Frame")
+        songBar.Position = UDim2.new(0, 54, 0, 42)
+        songBar.Size = UDim2.new(1, -122, 0, 3)
+        songBar.BackgroundColor3 = PAL.white
+        songBar.BackgroundTransparency = 0.65
+        songBar.BorderSizePixel = 0
+        songBar.Parent = hero
+        corner(songBar, 2)
+        local songFill = Instance.new("Frame")
+        songFill.Size = UDim2.new(0, 0, 1, 0)
+        songFill.BackgroundColor3 = PAL.white
+        songFill.BorderSizePixel = 0
+        songFill.Parent = songBar
+        corner(songFill, 2)
 
-        -- Mascot: a little face that blinks, and reacts to what you do
-        -- the mascot's resting, blinking and happy faces; each theme brings its own
-        local idleFace, blinkFace, happyFace = "^_^", "-_-", ">w<"
-        local moodUntil = 0
-        local function mood(face, dur)
-            dur = dur or 0.9
-            local stamp = os.clock() + dur
-            moodUntil = stamp
-            heroIconTxt.Text = face
-            TW(heroIcon, 0.1, {Rotation = 8}):Play()
-            task.delay(0.1, function() TW(heroIcon, 0.18, {Rotation = 0}):Play() end)
-            task.delay(dur, function()
-                if moodUntil == stamp then heroIconTxt.Text = idleFace end
-            end)
+        local songTime = Instance.new("TextLabel")
+        songTime.BackgroundTransparency = 1
+        songTime.Position = UDim2.new(1, -64, 0, 36)
+        songTime.Size = UDim2.new(0, 56, 0, 14)
+        songTime.Text = ""
+        songTime.Font = FONT; songTime.TextSize = 9
+        songTime.TextColor3 = PAL.white
+        songTime.TextTransparency = 0.2
+        songTime.TextXAlignment = Enum.TextXAlignment.Right
+        songTime.Parent = hero
+
+        -- three little bars that bounce while a song is playing
+        local eqBars = {}
+        for i = 1, 3 do
+            local eqBar = Instance.new("Frame")
+            eqBar.AnchorPoint = Vector2.new(0, 1)
+            eqBar.Position = UDim2.new(1, -26 + i * 4, 0, 20)
+            eqBar.Size = UDim2.new(0, 2, 0, 2)
+            eqBar.BackgroundColor3 = PAL.white
+            eqBar.BorderSizePixel = 0
+            eqBar.Parent = hero
+            eqBars[i] = eqBar
+        end
+
+        -- pressing the card opens the Music app (wired where that app is built)
+        local heroBtn = Instance.new("TextButton")
+        heroBtn.Size = UDim2.new(1, 0, 1, 0)
+        heroBtn.BackgroundTransparency = 1
+        heroBtn.Text = ""
+        heroBtn.Parent = hero
+
+        -- what the card shows; between syncs the position keeps counting on its own while playing
+        local playback = { progress = 0, duration = 0, playing = false, stamp = os.clock() }
+        local function nowPlaying(title, artist, progressMs, durationMs, playing)
+            songTitle.Text, songArtist.Text = title, artist
+            playback.progress, playback.duration, playback.playing, playback.stamp = progressMs, durationMs, playing, os.clock()
+        end
+        local function clock(ms)
+            local s = math.floor(ms / 1000)
+            return string.format("%d:%02d", math.floor(s / 60), s % 60)
         end
         task.spawn(function()
             while root.Parent do
-                task.wait(2.5 + math.random() * 3)
-                if os.clock() > moodUntil then
-                    heroIconTxt.Text = blinkFace
-                    task.wait(0.14)
-                    if os.clock() > moodUntil then heroIconTxt.Text = idleFace end
+                local at = playback.progress
+                if playback.playing then at = math.min(at + (os.clock() - playback.stamp) * 1000, playback.duration) end
+                local known = playback.duration > 0
+                songFill.Size = UDim2.new(known and at / playback.duration or 0, 0, 1, 0)
+                songTime.Text = known and (clock(at) .. " / " .. clock(playback.duration)) or ""
+                for _, eqBar in ipairs(eqBars) do
+                    TW(eqBar, 0.25, {Size = UDim2.new(0, 2, 0, playback.playing and math.random(3, 12) or 2)}):Play()
                 end
+                task.wait(0.25)
             end
         end)
 
-        -- Hero subtitle: rotates through little lines; a hovered app tile takes it over
-        local SUB_LINES = {
-            "pick an app ♡",
-            "stay cute, stay locked in",
-            "press PLAY for hearts",
-            "today's vibe: unbothered",
-            "don't forget to drink water",
-            "u got this ♡",
-        }
-        local subHeld = false
-        local function setSub(text)
-            TW(heroSub, 0.15, {TextTransparency = 1}):Play()
-            task.delay(0.16, function()
-                heroSub.Text = text
-                TW(heroSub, 0.2, {TextTransparency = 0.2}):Play()
-            end)
-        end
-        task.spawn(function()
-            local i = 1
-            while root.Parent do
-                task.wait(4.5)
-                if not subHeld then
-                    i = i % #SUB_LINES + 1
-                    setSub(SUB_LINES[i])
-                end
-            end
-        end)
         local APP_TAGLINES = {
             FlameLock = "lock in ♡",
             Character = "go under",
@@ -1564,7 +1599,7 @@ local function BuildUI()
 
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -1640,7 +1675,6 @@ local function BuildUI()
         nextBtn.MouseButton1Click:Connect(function() nudge(10); step(1) end)
         playBtn.MouseButton1Click:Connect(function()
             heartBurst()
-            mood(happyFace, 1.2)
         end)
 
         -- Pixel sprites: 16 letters per row, one letter per pixel ('.' is empty), drawn from Frames
@@ -1682,7 +1716,6 @@ local function BuildUI()
         -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
         local THEMES = {
             {
-                faces = { "^_^", "-_-", ">w<" },
                 name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1, pattern = "candy",
                 pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
                 pal = {
@@ -1748,7 +1781,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { "^o^", "-o-", "*o*" },
                 name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5, pattern = "village",
                 pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
                 pal = {
@@ -1814,7 +1846,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { "^v^", "-v-", "^O^" },
                 name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45, pattern = "sunset",
                 pod = { Color3.fromRGB(255, 196, 116), Color3.fromRGB(250, 152, 64), Color3.fromRGB(226, 110, 40) },
                 pal = {
@@ -1880,7 +1911,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { ":3", ":|", ":D" },
                 name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45, pattern = "lemonade",
                 pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
                 pal = {
@@ -1964,7 +1994,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { "=_=", "-_-", ">_<" },
                 name = "Green", tag = "neo city", hue = 76, gamma = 0.4, pattern = "neo", charmText = { "NCT", "127" },
                 pod = { Color3.fromRGB(216, 255, 112), Color3.fromRGB(190, 244, 60), Color3.fromRGB(148, 206, 28) },
                 pal = {
@@ -2030,7 +2059,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { "o3o", "-3-", "^3^" },
                 name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45, pattern = "ocean",
                 pod = { Color3.fromRGB(144, 202, 250), Color3.fromRGB(86, 158, 236), Color3.fromRGB(50, 108, 204) },
                 pal = {
@@ -2096,7 +2124,6 @@ local function BuildUI()
                 },
             },
             {
-                faces = { ">:)", ">:|", ">:D" },
                 name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45, pattern = "midnight",
                 pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
                 pal = {
@@ -2162,8 +2189,7 @@ local function BuildUI()
                 },
             },
             {
-                faces = { "'_'", "-_-", "^_^" },
-                name = "iPod", tag = "classic white", hue = 230, gamma = 1.8, pattern = "classic", darkText = true,
+                name = "White", tag = "default", hue = 230, gamma = 1.8, pattern = "classic", darkText = true,
                 pod = { Color3.fromRGB(250, 250, 252), Color3.fromRGB(236, 236, 240), Color3.fromRGB(204, 204, 214) },
                 pal = {
                     bg = Color3.fromRGB(244, 244, 247),
@@ -2293,7 +2319,7 @@ local function BuildUI()
             for _, spot in ipairs(spriteSpots) do drawSpot(spot) end
         end
 
-        -- the mascot wears the theme's first sprite like a hair clip
+        -- the cover wears the theme's first sprite like a sticker
         addSpot(heroIcon, 1, UDim2.new(1, -11, 0, -6), 1)
 
         -- Clear case, drawn behind the shell so only the part that wraps round its edge shows.
@@ -2616,10 +2642,11 @@ local function BuildUI()
         end
 
         local userTabs = 0
+        local BUILT_IN_APPS = { Themes = APPS_PER_PAGE + 1, Music = APPS_PER_PAGE + 2 }
         function window:CreateTab(name, _icon)
-            -- the built-in Themes app always opens the second page; the script's own apps count from 1
-            local idx = APPS_PER_PAGE + 1
-            if name ~= "Themes" then
+            -- the built-in apps always open the second page; the script's own apps count from 1
+            local idx = BUILT_IN_APPS[name]
+            if not idx then
                 userTabs = userTabs + 1
                 idx = userTabs
             end
@@ -2729,15 +2756,10 @@ local function BuildUI()
             appBtn.MouseEnter:Connect(function()
                 TW(iconBg, 0.2, {Size = UDim2.new(0, 66, 0, 66), Position = UDim2.new(0.5, -33, 0, -1), Rotation = tilt}):Play()
                 TW(lbl, 0.15, {TextColor3 = PAL.accent2}):Play()
-                mood("o_o", 0.7)
-                subHeld = true
-                setSub(tagline and (name .. " — " .. tagline) or name)
             end)
             appBtn.MouseLeave:Connect(function()
                 TW(iconBg, 0.2, {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2), Rotation = 0}):Play()
                 TW(lbl, 0.15, {TextColor3 = PAL.text}):Play()
-                subHeld = false
-                setSub(SUB_LINES[1])
             end)
 
             -- Page container (header + scrolling content)
@@ -2966,10 +2988,9 @@ local function BuildUI()
                 end
                 sw.MouseButton1Click:Connect(function()
                     el:Set(not el.CurrentValue)
-                    -- knob squish + the mascot notices
+                    -- knob squish
                     TW(knob, 0.08, {Size = UDim2.new(0, 18, 0, 12)}):Play()
                     task.delay(0.09, function() TW(knob, 0.16, {Size = UDim2.new(0, 14, 0, 14)}):Play() end)
-                    mood(el.CurrentValue and happyFace or "u_u", 0.9)
                 end)
                 flagReg(o.Flag, el)
                 return el
@@ -3743,8 +3764,6 @@ local function BuildUI()
             end
             for _, tb in ipairs(window._tabs) do tb._paint() end
             redrawSprites()
-            idleFace, blinkFace, happyFace = t.faces[1], t.faces[2], t.faces[3]
-            heroIconTxt.Text = idleFace
             wallPattern = t.pattern
             for _, host in ipairs(patternHosts) do drawPattern(host) end
             refreshCards()
@@ -3797,7 +3816,17 @@ local function BuildUI()
             plate.BorderSizePixel = 0
             plate.Parent = card
             corner(plate, 12)
-            drawSprite(plate, t.sprites[1], UDim2.new(0, 4, 0, 4), 3)
+            -- centre on the drawn pixels: the art does not sit in the middle of its 16x16 grid
+            local SPRITE_PX = 3
+            local left, right, top, bottom = math.huge, 0, math.huge, 0
+            for r, row in ipairs(t.sprites[1]) do
+                local first, last = row:find("[^.]"), row:match(".*()[^.]")
+                if first then
+                    left, right, top, bottom = math.min(left, first), math.max(right, last), math.min(top, r), r
+                end
+            end
+            drawSprite(plate, t.sprites[1], UDim2.new(0.5, -math.floor((left - 1 + right) * SPRITE_PX / 2 + 0.5),
+                0.5, -math.floor((top - 1 + bottom) * SPRITE_PX / 2 + 0.5)), SPRITE_PX)
             local function line(text, y, font, size)
                 local l = Instance.new("TextLabel")
                 l.BackgroundTransparency = 1
@@ -3861,16 +3890,211 @@ local function BuildUI()
         end
         refreshCards()
 
-        -- restore the saved theme just before the loading cover lifts, once the script's apps exist
+        -- Spotify sync. Linking uses Spotify's login with PKCE, which needs no secret and no server: the
+        -- player opens a login link, approves, and pastes back the address their browser lands on.
+        local SPOTIFY_FILE = THEME_FOLDER .. "/spotify.txt"
+        local session = { refresh = isfile(SPOTIFY_FILE) and readfile(SPOTIFY_FILE) or nil, access = nil, expires = 0 }
+
+        -- SHA-256 of a string, as 32 raw bytes (the login link carries a hash of a one-time secret)
+        local function sha256(msg)
+            local K = {
+                0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+                0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+                0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+                0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+                0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+                0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+                0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+                0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+            }
+            local h = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 }
+            local bxor, band, bnot, rrotate, rshift = bit32.bxor, bit32.band, bit32.bnot, bit32.rrotate, bit32.rshift
+            msg = msg .. "\128" .. string.rep("\0", (55 - #msg) % 64) .. string.pack(">I8", #msg * 8)
+            for chunk = 1, #msg, 64 do
+                local w = { string.unpack(">" .. string.rep("I4", 16), msg, chunk) }
+                for i = 17, 64 do
+                    local x, y = w[i - 15], w[i - 2]
+                    w[i] = (w[i - 16] + bxor(rrotate(x, 7), rrotate(x, 18), rshift(x, 3)) + w[i - 7]
+                        + bxor(rrotate(y, 17), rrotate(y, 19), rshift(y, 10))) % 4294967296
+                end
+                local a, b, c, d, e, f, g, hh = table.unpack(h)
+                for i = 1, 64 do
+                    local t1 = hh + bxor(rrotate(e, 6), rrotate(e, 11), rrotate(e, 25)) + bxor(band(e, f), band(bnot(e), g)) + K[i] + w[i]
+                    local t2 = bxor(rrotate(a, 2), rrotate(a, 13), rrotate(a, 22)) + bxor(band(a, b), band(a, c), band(b, c))
+                    hh, g, f, e, d, c, b, a = g, f, e, (d + t1) % 4294967296, c, b, a, (t1 + t2) % 4294967296
+                end
+                for i, v in ipairs({ a, b, c, d, e, f, g, hh }) do h[i] = (h[i] + v) % 4294967296 end
+            end
+            return string.pack(">" .. string.rep("I4", 8), table.unpack(h))
+        end
+        local B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        local function base64url(raw: string)
+            local out = {}
+            for i = 1, #raw, 3 do
+                local a, b, c = raw:byte(i, i + 2)
+                local n = a * 65536 + (b or 0) * 256 + (c or 0)
+                for j = 1, b and (c and 4 or 3) or 2 do
+                    local at = math.floor(n / 64 ^ (4 - j)) % 64 + 1
+                    out[#out + 1] = B64URL:sub(at, at)
+                end
+            end
+            return table.concat(out)
+        end
+
+        local function form(fields)
+            local parts = {}
+            for k, v in pairs(fields) do parts[#parts + 1] = k .. "=" .. HttpService:UrlEncode(v) end
+            return table.concat(parts, "&")
+        end
+        -- asks Spotify for an access token and returns the HTTP status; a new refresh token is saved
+        local function fetchToken(fields)
+            fields.client_id = SPOTIFY_CLIENT_ID
+            local res = request({
+                Url = "https://accounts.spotify.com/api/token", Method = "POST",
+                Headers = { ["Content-Type"] = "application/x-www-form-urlencoded" }, Body = form(fields),
+            })
+            if res.StatusCode ~= 200 then return res.StatusCode end
+            local t = HttpService:JSONDecode(res.Body)
+            session.access, session.expires = t.access_token, os.time() + t.expires_in - 30
+            if t.refresh_token then
+                session.refresh = t.refresh_token
+                if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+                writefile(SPOTIFY_FILE, t.refresh_token)
+            end
+            return 200
+        end
+        local function unlink()
+            session.refresh, session.access, session.expires, session.art = nil, nil, 0, nil
+            if isfile(SPOTIFY_FILE) then delfile(SPOTIFY_FILE) end
+            setCover(nil)
+        end
+        local function copyLoginLink()
+            if not request then error("this executor has no request(), so Spotify can't sync", 0) end
+            if SPOTIFY_CLIENT_ID == "" then error("no Spotify client ID is set at the top of the script", 0) end
+            assert(base64url(sha256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")) == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "SHA-256 self-check failed")
+            session.verifier = HttpService:GenerateGUID(false) .. HttpService:GenerateGUID(false)
+            setclipboard("https://accounts.spotify.com/authorize?" .. form({
+                client_id = SPOTIFY_CLIENT_ID, response_type = "code", redirect_uri = SPOTIFY_REDIRECT_URI,
+                code_challenge_method = "S256", code_challenge = base64url(sha256(session.verifier)),
+                scope = "user-read-currently-playing",
+            }))
+        end
+        -- address: what the browser's address bar shows after the player approves the login
+        local function finishLogin(address)
+            if not session.verifier then error("copy the login link first", 0) end
+            local code = address:match("[?&]code=([^&#%s]+)")
+            if not code then error("that address has no login code in it", 0) end
+            local status = fetchToken({
+                grant_type = "authorization_code", code = code,
+                redirect_uri = SPOTIFY_REDIRECT_URI, code_verifier = session.verifier,
+            })
+            if status ~= 200 then error("Spotify refused the login (" .. status .. ")", 0) end
+            session.verifier = nil
+        end
+        local function loadCover(url)
+            local res = request({ Url = url, Method = "GET" })
+            if res.StatusCode ~= 200 then error("cover download answered " .. res.StatusCode, 0) end
+            -- a new file name per cover, in case the executor caches assets by path
+            -- shortcut: the last cover of each run stays in the folder, sweep it with listfiles if they pile up
+            local path = THEME_FOLDER .. "/cover_" .. url:match("[%w_-]+$") .. ".jpg"
+            writefile(path, res.Body)
+            setCover(getcustomasset(path))
+            if session.coverFile and session.coverFile ~= path then delfile(session.coverFile) end
+            session.coverFile = path
+        end
+        -- one sync with Spotify; returns how many seconds to wait before the next
+        local function syncOnce()
+            if not session.refresh then
+                nowPlaying("Spotify not linked", "open Music to link it", 0, 0, false)
+                return 2
+            end
+            if os.time() >= session.expires then
+                local status = fetchToken({ grant_type = "refresh_token", refresh_token = session.refresh })
+                if status == 400 then
+                    -- Spotify no longer accepts the saved login
+                    unlink()
+                    lib:Notify({ Title = "Spotify", Content = "Your Spotify login expired, link it again in Music." })
+                    return 2
+                end
+                if status ~= 200 then error("login refresh answered " .. status, 0) end
+            end
+            local res = request({
+                Url = "https://api.spotify.com/v1/me/player/currently-playing", Method = "GET",
+                Headers = { Authorization = "Bearer " .. session.access },
+            })
+            if res.StatusCode == 401 then session.expires = 0; return 1 end
+            if res.StatusCode == 429 then return 30 end
+            if res.StatusCode ~= 200 and res.StatusCode ~= 204 then error("Spotify answered " .. res.StatusCode, 0) end
+            -- 204 is Spotify's answer when nothing is playing; podcasts and ads come without a track
+            local now = res.StatusCode == 200 and HttpService:JSONDecode(res.Body)
+            local song = now and now.currently_playing_type == "track" and now.item
+            if not song then
+                nowPlaying("Nothing playing", "Spotify is quiet", 0, 0, false)
+                session.art = nil
+                setCover(nil)
+                return 5
+            end
+            local artists = {}
+            for i, artist in ipairs(song.artists) do artists[i] = artist.name end
+            local progress = now.progress_ms or 0
+            nowPlaying(song.name, table.concat(artists, ", "), progress, song.duration_ms, now.is_playing)
+            -- images come widest first; the tile is small, so the last one is enough
+            local art = song.album.images[#song.album.images]
+            if (art and art.url) ~= session.art then
+                session.art = art and art.url
+                setCover(nil)
+                if art then
+                    local ok, err = pcall(loadCover, art.url)
+                    if not ok then warn("[Sayhoot] album art: " .. tostring(err)) end
+                end
+            end
+            -- check again right after the song should end, so the next one shows up promptly
+            return now.is_playing and math.min(5, (song.duration_ms - progress) / 1000 + 1) or 5
+        end
+        task.spawn(function()
+            while root.Parent do
+                local ok, result = pcall(syncOnce)
+                if not ok then nowPlaying("Spotify sync failed", tostring(result), 0, 0, false) end
+                task.wait(ok and result or 15)
+            end
+        end)
+
+        -- Music app: link or unlink Spotify. Element callbacks swallow errors, so these report theirs.
+        local function reporting(fn)
+            return function(...)
+                local ok, err = pcall(fn, ...)
+                if not ok then lib:Notify({ Title = "Spotify", Content = tostring(err), Duration = 5 }) end
+            end
+        end
+        local musicTab = window:CreateTab("Music")
+        musicTab:CreateSection("link spotify")
+        musicTab:CreateButton({ Name = "1. Copy login link", Callback = reporting(function()
+            copyLoginLink()
+            lib:Notify({ Title = "Spotify", Content = "Link copied. Open it in your browser and approve.", Duration = 5 })
+        end) })
+        local addressBox
+        addressBox = musicTab:CreateInput({ Name = "2. Paste the address", PlaceholderText = "address you land on", Callback = reporting(function(address)
+            if address == "" then return end
+            finishLogin(address)
+            addressBox:Set("")
+            lib:Notify({ Title = "Spotify", Content = "Linked. Your song is on the home screen." })
+        end) })
+        musicTab:CreateButton({ Name = "Unlink Spotify", Callback = reporting(unlink) })
+        heroBtn.MouseButton1Click:Connect(function()
+            navTo(musicTab._pageFrame, "open", heroIcon.AbsolutePosition - screen.AbsolutePosition)
+        end)
+
+        -- The UI is built in Pink; White is the default, and a saved choice replaces it. The theme goes
+        -- on just before the loading cover lifts, once the script's apps exist.
+        local wanted = THEMES[#THEMES]
+        assert(wanted.name == "White", "the default theme must be last in THEMES")
         if isfile(THEME_FILE) then
             local saved = readfile(THEME_FILE)
             for _, t in ipairs(THEMES) do
-                -- Pink is what the UI is built in, so only the others need applying
-                if t.name == saved and t ~= THEMES[1] then
-                    task.delay(1.1, applyTheme, t)
-                end
+                if t.name == saved then wanted = t end
             end
         end
+        if wanted ~= theme then task.delay(1.1, applyTheme, wanted) end
 
         return window
     end
