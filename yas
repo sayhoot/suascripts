@@ -1,6 +1,9 @@
 -- Sua Script Remastered UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
+-- The name on the iPod's status bar and loading screen. It is set here, not by the script that opens the window.
+local SCRIPT_NAME = "Sua Script Remastered"
+
 -- Key system: a raw link to the list of valid keys, one per line. Leave it empty for no lock screen.
 local KEY_URL = "https://pastebin.com/raw/5GUZ8NU6"
 
@@ -365,7 +368,7 @@ local function BuildUI()
         titleLbl.BackgroundTransparency = 1
         titleLbl.Size = UDim2.new(1, -60, 1, 0)
         titleLbl.Position = UDim2.new(0, 30, 0, 0)
-        titleLbl.Text = opts.Name or "sua"
+        titleLbl.Text = SCRIPT_NAME
         titleLbl.Font = FONT_BOLD; titleLbl.TextSize = 12
         titleLbl.TextColor3 = PAL.white
         titleLbl.TextStrokeTransparency = 0.5
@@ -3485,7 +3488,7 @@ local function BuildUI()
         loadTitle.BackgroundTransparency = 1
         loadTitle.Position = UDim2.new(0, 0, 0.5, 20)
         loadTitle.Size = UDim2.new(1, 0, 0, 22)
-        loadTitle.Text = opts.LoadingTitle or "sua"
+        loadTitle.Text = SCRIPT_NAME
         loadTitle.Font = FONT_BOLD; loadTitle.TextSize = 17
         loadTitle.TextColor3 = PAL.accent2
         loadTitle.ZIndex = 51
