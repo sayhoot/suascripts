@@ -1107,7 +1107,25 @@ local function BuildUI()
         pager.Circular = true
         pager.TweenTime = 0.4
         pager.EasingStyle = Enum.EasingStyle.Quint
+        local dotRow = Instance.new("Frame")
+        dotRow.Size = UDim2.new(1, 0, 0, 6)
+        dotRow.Position = UDim2.new(0, 0, 1, -9)
+        dotRow.BackgroundTransparency = 1
+        dotRow.ZIndex = 2
+        dotRow.Parent = home
+        local dotLayout = Instance.new("UIListLayout", dotRow)
+        dotLayout.FillDirection = Enum.FillDirection.Horizontal
+        dotLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        dotLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        dotLayout.Padding = UDim.new(0, 6)
         local homePages = {}
+        local pageDots = {}
+        local function refreshDots()
+            for n, dot in ipairs(pageDots) do
+                dot.BackgroundTransparency = (homePages[n] == pager.CurrentPage) and 0 or 0.7
+            end
+        end
+        pager:GetPropertyChangedSignal("CurrentPage"):Connect(refreshDots)
         local function homePage(n)
             if homePages[n] then return homePages[n] end
             local pg = Instance.new("Frame")
@@ -1126,6 +1144,15 @@ local function BuildUI()
             gP.PaddingTop = UDim.new(0, 8)
             gP.PaddingBottom = UDim.new(0, 4)
             homePages[n] = pg
+            local dot = Instance.new("Frame")
+            dot.Size = UDim2.new(0, 6, 0, 6)
+            dot.BackgroundColor3 = PAL.accent2
+            dot.BorderSizePixel = 0
+            dot.LayoutOrder = n
+            dot.Parent = dotRow
+            corner(dot, 3)
+            pageDots[n] = dot
+            refreshDots()
             return pg
         end
 
@@ -1282,6 +1309,77 @@ local function BuildUI()
             heartBurst()
             mood(">w<", 1.2)
         end)
+
+        -- Pixel sprites: each row is a string, one letter per pixel ('.' is empty), drawn from Frames
+        local SPRITE_COLORS = {
+            k = Color3.fromRGB(40, 30, 45),    w = Color3.fromRGB(255, 255, 255), p = Color3.fromRGB(255, 150, 190),
+            r = Color3.fromRGB(230, 60, 70),   g = Color3.fromRGB(90, 190, 90),   o = Color3.fromRGB(255, 150, 50),
+            s = Color3.fromRGB(255, 235, 200), y = Color3.fromRGB(255, 220, 80),  Y = Color3.fromRGB(230, 180, 40),
+            b = Color3.fromRGB(80, 150, 240),  B = Color3.fromRGB(50, 100, 200),  c = Color3.fromRGB(150, 220, 250),
+            v = Color3.fromRGB(150, 90, 210),  n = Color3.fromRGB(140, 90, 60),   N = Color3.fromRGB(220, 170, 120),
+            l = Color3.fromRGB(190, 255, 60),  e = Color3.fromRGB(225, 225, 235),
+        }
+        -- body hue in degrees, saturation gamma, and three sprites that give the theme its character
+        local THEMES = {
+            { name = "Pink", hue = 334, gamma = 1, sprites = { {".p....p.", ".p....p.", ".pppppp.", "pppppppp", "pkppppkp", "pppwwppp", ".pppppp."}, {".rr..rr.", "rwrrrrrr", "rrrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr..."}, {"..pppp..", ".pwwppp.", "pwpppppp", "pppppppp", "pppppppp", ".pppppp.", "..pppp.."} } },
+            { name = "Red", hue = 0, gamma = 0.55, sprites = { {"..gggg..", ".gggggg.", ".rrggrr.", "rryrryrr", "rrrryrrr", ".ryrrrr.", "..rrrr..", "...rr..."}, {"..rrrr..", ".rwrrwr.", "rrrrrrrr", "rwrrrrwr", "rrrrrrrr", "..ssss..", "..ssss..", ".ssssss."}, {"...y...", "...y...", "..yyy..", "yyywyyy", "..yyy..", "...y...", "...y..."} } },
+            { name = "Orange", hue = 24, gamma = 0.55, sprites = { {"o..oo..o", "..yyyy..", ".yyyyyy.", "oyyyyyyo", "oyyyyyyo", ".yyyyyy.", "..yyyy..", "o..oo..o"}, {"....gg..", "...ng...", "..oooo..", ".oowooo.", "oooooooo", "oooooooo", ".oooooo.", "..oooo.."}, {"oooooooo", "oyoyyoyo", "oyyooyyo", ".oyyyyo.", "..oooo.."} } },
+            { name = "Yellow", hue = 48, gamma = 0.55, sprites = { {"......g.", "..yyyy..", ".yywyyy.", "yyyyyyyy", "yyyyyyyY", ".yyyyyY.", "..yyYY.."}, {"......n.", ".....yy.", "....yyy.", "...yyyy.", "y.yyyyY.", "yyyyyY..", ".yyYY..."}, {"..nnnn..", ".nnnnnn.", "NnNNNNnN", "NnkNNknN", ".nNNNNn.", ".nNkkNn.", "..NNNN.."} } },
+            { name = "Green", hue = 78, gamma = 0.4, sprites = { {"kkkkkkkk", "kkkkllkk", "kkkllkkk", "kkllllkk", "kkkkllkk", "kkkllkkk", "kkllkkkk", "kkkkkkkk"}, {"kkkkkkkk", "kkklkkkk", "kkklkkkk", "klllllkk", "kklllkkk", "kklklkkk", "klkkklkk", "kkkkkkkk"}, {"llkkllkk", "llkkllkk", "kkllkkll", "kkllkkll", "llkkllkk", "llkkllkk", "kkllkkll", "kkllkkll"} } },
+            { name = "Blue", hue = 215, gamma = 0.55, sprites = { {"b...bbb.", "bb.bbbbb", "bbbbbkbb", "bbbbbbbb", "bb.bbbbb", "b...bbb."}, {"..cc....", ".cwwc..c", "cbbbbccb", "bbbbbbbb", "BBBBBBBB"}, {"...oo...", "...oo...", "oooooooo", ".oooooo.", "..oooo..", ".oo..oo.", "oo....oo"} } },
+            { name = "Purple", hue = 270, gamma = 0.55, sprites = { {"....gg..", "...n....", ".vvvvvv.", "vvwvvvvv", ".vvvvvv.", "..vvvv..", "...vv..."}, {".pp..pp.", "..pppp..", ".eeeeee.", "ekkeekke", "eeekkeee", ".eeeeee.", ".ekeeke."}, {"k......k", "kk.kk.kk", "kkkkkkkk", "kkwkkwkk", ".kkkkkk.", "..k..k.."} } },
+        }
+        local theme = THEMES[1]
+        local function drawSprite(parent, rows, pos, px)
+            local holder = Instance.new("Frame")
+            holder.Size = UDim2.fromOffset(#rows[1] * px, #rows * px)
+            holder.Position = pos
+            holder.BackgroundTransparency = 1
+            -- sprites keep their own colours when the theme re-tints the UI
+            holder:SetAttribute("NoTheme", true)
+            for r, row in ipairs(rows) do
+                local c = 1
+                while c <= #row do
+                    local ch = row:sub(c, c)
+                    -- one Frame per run of same-coloured pixels
+                    local run = 1
+                    while row:sub(c + run, c + run) == ch do run = run + 1 end
+                    if ch ~= "." then
+                        local px1 = Instance.new("Frame")
+                        px1.Size = UDim2.fromOffset(run * px, px)
+                        px1.Position = UDim2.fromOffset((c - 1) * px, (r - 1) * px)
+                        px1.BackgroundColor3 = SPRITE_COLORS[ch]
+                        px1.BorderSizePixel = 0
+                        px1.Parent = holder
+                    end
+                    c = c + run
+                end
+            end
+            holder.Parent = parent
+            return holder
+        end
+        -- a spot is a place that always shows sprite number `which` of the current theme
+        local spriteSpots, liveSprites = {}, {}
+        local function addSpot(parent, which, pos, px)
+            local spot = { parent = parent, which = which, pos = pos, px = px }
+            spriteSpots[#spriteSpots + 1] = spot
+            liveSprites[#liveSprites + 1] = drawSprite(parent, theme.sprites[which], pos, px)
+        end
+        local function redrawSprites()
+            for _, s in ipairs(liveSprites) do s:Destroy() end
+            liveSprites = {}
+            for _, spot in ipairs(spriteSpots) do
+                liveSprites[#liveSprites + 1] = drawSprite(spot.parent, theme.sprites[spot.which], spot.pos, spot.px)
+            end
+        end
+        -- home wallpaper, then one each side of the wheel
+        addSpot(wall, 1, UDim2.fromOffset(8, 240), 4)
+        addSpot(wall, 2, UDim2.fromOffset(298, 244), 4)
+        addSpot(wall, 3, UDim2.fromOffset(96, 250), 3)
+        addSpot(wall, 2, UDim2.fromOffset(6, 74), 3)
+        addSpot(wall, 3, UDim2.fromOffset(306, 78), 3)
+        addSpot(wheelWrap, 1, UDim2.fromOffset(22, 58), 4)
+        addSpot(wheelWrap, 3, UDim2.fromOffset(282, 58), 4)
 
         local userTabs = 0
         function window:CreateTab(name, _icon)
@@ -1477,6 +1575,7 @@ local function BuildUI()
             pageIcon.TextStrokeTransparency = 0.5
             pageIcon.TextStrokeColor3 = PAL.text
             pageIcon.Parent = pageBadge
+            addSpot(pageHdr, (idx - 1) % 3 + 1, UDim2.new(1, -36, 0.5, -12), 3)
 
             local pageTitle = Instance.new("TextLabel")
             pageTitle.BackgroundTransparency = 1
@@ -2342,15 +2441,10 @@ local function BuildUI()
         -- Themes: every colour in the UI is the pink original with its hue turned and its
         -- saturation raised (s ^ gamma). Both steps are reversible, so switching themes re-tints
         -- whatever is on screen now, plus the palette that later tweens and new rows read from.
-        -- name, body hue in degrees, saturation gamma
-        local THEMES = {
-            {"Pink", 334, 1}, {"Red", 0, 0.55}, {"Orange", 24, 0.55}, {"Yellow", 48, 0.55},
-            {"Green", 135, 0.55}, {"Blue", 215, 0.55}, {"Purple", 270, 0.55},
-        }
-        local curHue, curGamma = 334, 1
-        local function applyTheme(hue, gamma)
-            local turn, power = (hue - curHue) / 360, gamma / curGamma
-            curHue, curGamma = hue, gamma
+        local THEME_FOLDER, THEME_FILE = "Sayhoot", "Sayhoot/theme.txt"
+        local function applyTheme(t)
+            local turn, power = (t.hue - theme.hue) / 360, t.gamma / theme.gamma
+            theme = t
             local function tint(c)
                 local h, s, v = c:ToHSV()
                 return Color3.fromHSV((h + turn) % 1, s ^ power, v)
@@ -2380,11 +2474,26 @@ local function BuildUI()
                     d.Color = ColorSequence.new(points)
                 end
             end
+            redrawSprites()
         end
         local themesTab = window:CreateTab("Themes")
         themesTab:CreateSection("iPod colour")
-        for _, theme in ipairs(THEMES) do
-            themesTab:CreateButton({ Name = theme[1], Callback = function() applyTheme(theme[2], theme[3]) end })
+        for _, t in ipairs(THEMES) do
+            themesTab:CreateButton({ Name = t.name, Callback = function()
+                applyTheme(t)
+                if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+                writefile(THEME_FILE, t.name)
+            end })
+        end
+        -- restore the saved theme just before the loading cover lifts, once the script's apps exist
+        if isfile(THEME_FILE) then
+            local saved = readfile(THEME_FILE)
+            for _, t in ipairs(THEMES) do
+                -- Pink is what the UI is built in, so only the others need applying
+                if t.name == saved and t ~= THEMES[1] then
+                    task.delay(1.1, applyTheme, t)
+                end
+            end
         end
 
         return window
