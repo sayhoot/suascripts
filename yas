@@ -1221,14 +1221,6 @@ local function BuildUI()
         -- power button on the top edge: same as closing with the keybind
         sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), function() window:Hide() end)
 
-        local APP_SKINS = {
-            {Color3.fromRGB(252, 193, 220), Color3.fromRGB(230, 170, 220)},
-            {Color3.fromRGB(205, 175, 235), Color3.fromRGB(180, 160, 230)},
-            {Color3.fromRGB(170, 200, 240), Color3.fromRGB(150, 180, 230)},
-            {Color3.fromRGB(255, 168, 150), Color3.fromRGB(238, 128, 142)},
-            {Color3.fromRGB(200, 230, 200), Color3.fromRGB(170, 215, 180)},
-            {Color3.fromRGB(255, 230, 170), Color3.fromRGB(245, 200, 150)},
-        }
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
         local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦" }
@@ -1310,24 +1302,482 @@ local function BuildUI()
             mood(">w<", 1.2)
         end)
 
-        -- Pixel sprites: each row is a string, one letter per pixel ('.' is empty), drawn from Frames
+        -- Pixel sprites: 16 letters per row, one letter per pixel ('.' is empty), drawn from Frames
         local SPRITE_COLORS = {
-            k = Color3.fromRGB(40, 30, 45),    w = Color3.fromRGB(255, 255, 255), p = Color3.fromRGB(255, 150, 190),
-            r = Color3.fromRGB(230, 60, 70),   g = Color3.fromRGB(90, 190, 90),   o = Color3.fromRGB(255, 150, 50),
-            s = Color3.fromRGB(255, 235, 200), y = Color3.fromRGB(255, 220, 80),  Y = Color3.fromRGB(230, 180, 40),
-            b = Color3.fromRGB(80, 150, 240),  B = Color3.fromRGB(50, 100, 200),  c = Color3.fromRGB(150, 220, 250),
-            v = Color3.fromRGB(150, 90, 210),  n = Color3.fromRGB(140, 90, 60),   N = Color3.fromRGB(220, 170, 120),
-            l = Color3.fromRGB(190, 255, 60),  e = Color3.fromRGB(225, 225, 235),
+            k = Color3.fromRGB(58, 40, 62),
+            K = Color3.fromRGB(30, 24, 36),
+            w = Color3.fromRGB(255, 255, 255),
+            a = Color3.fromRGB(255, 214, 228),
+            p = Color3.fromRGB(255, 158, 196),
+            q = Color3.fromRGB(232, 106, 160),
+            r = Color3.fromRGB(236, 74, 84),
+            R = Color3.fromRGB(178, 40, 62),
+            t = Color3.fromRGB(255, 140, 140),
+            g = Color3.fromRGB(112, 200, 104),
+            G = Color3.fromRGB(58, 140, 84),
+            l = Color3.fromRGB(198, 255, 64),
+            L = Color3.fromRGB(140, 200, 30),
+            o = Color3.fromRGB(255, 160, 60),
+            O = Color3.fromRGB(226, 112, 36),
+            u = Color3.fromRGB(255, 206, 130),
+            y = Color3.fromRGB(255, 224, 92),
+            Y = Color3.fromRGB(232, 178, 44),
+            z = Color3.fromRGB(255, 246, 180),
+            b = Color3.fromRGB(92, 164, 246),
+            B = Color3.fromRGB(52, 104, 204),
+            c = Color3.fromRGB(170, 226, 252),
+            v = Color3.fromRGB(164, 108, 226),
+            V = Color3.fromRGB(108, 66, 170),
+            x = Color3.fromRGB(212, 176, 250),
+            n = Color3.fromRGB(150, 98, 66),
+            N = Color3.fromRGB(232, 186, 140),
+            m = Color3.fromRGB(98, 62, 46),
+            s = Color3.fromRGB(255, 238, 208),
+            S = Color3.fromRGB(236, 206, 160),
+            e = Color3.fromRGB(236, 236, 244),
+            E = Color3.fromRGB(184, 184, 204),
         }
-        -- body hue in degrees, saturation gamma, and three sprites that give the theme its character
+        -- A theme is a hand-picked palette (pal), shell colours (pod: highlight, body, shade), six app
+        -- colours (skins) and its pixel sprites. hue and gamma re-tint the leftover detail colours.
         local THEMES = {
-            { name = "Pink", hue = 334, gamma = 1, sprites = { {".p....p.", ".p....p.", ".pppppp.", "pppppppp", "pkppppkp", "pppwwppp", ".pppppp."}, {".rr..rr.", "rwrrrrrr", "rrrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr..."}, {"..pppp..", ".pwwppp.", "pwpppppp", "pppppppp", "pppppppp", ".pppppp.", "..pppp.."} } },
-            { name = "Red", hue = 0, gamma = 0.55, sprites = { {"..gggg..", ".gggggg.", ".rrggrr.", "rryrryrr", "rrrryrrr", ".ryrrrr.", "..rrrr..", "...rr..."}, {"..rrrr..", ".rwrrwr.", "rrrrrrrr", "rwrrrrwr", "rrrrrrrr", "..ssss..", "..ssss..", ".ssssss."}, {"...y...", "...y...", "..yyy..", "yyywyyy", "..yyy..", "...y...", "...y..."} } },
-            { name = "Orange", hue = 24, gamma = 0.55, sprites = { {"o..oo..o", "..yyyy..", ".yyyyyy.", "oyyyyyyo", "oyyyyyyo", ".yyyyyy.", "..yyyy..", "o..oo..o"}, {"....gg..", "...ng...", "..oooo..", ".oowooo.", "oooooooo", "oooooooo", ".oooooo.", "..oooo.."}, {"oooooooo", "oyoyyoyo", "oyyooyyo", ".oyyyyo.", "..oooo.."} } },
-            { name = "Yellow", hue = 48, gamma = 0.55, sprites = { {"......g.", "..yyyy..", ".yywyyy.", "yyyyyyyy", "yyyyyyyY", ".yyyyyY.", "..yyYY.."}, {"......n.", ".....yy.", "....yyy.", "...yyyy.", "y.yyyyY.", "yyyyyY..", ".yyYY..."}, {"..nnnn..", ".nnnnnn.", "NnNNNNnN", "NnkNNknN", ".nNNNNn.", ".nNkkNn.", "..NNNN.."} } },
-            { name = "Green", hue = 78, gamma = 0.4, sprites = { {"kkkkkkkk", "kkkkllkk", "kkkllkkk", "kkllllkk", "kkkkllkk", "kkkllkkk", "kkllkkkk", "kkkkkkkk"}, {"kkkkkkkk", "kkklkkkk", "kkklkkkk", "klllllkk", "kklllkkk", "kklklkkk", "klkkklkk", "kkkkkkkk"}, {"llkkllkk", "llkkllkk", "kkllkkll", "kkllkkll", "llkkllkk", "llkkllkk", "kkllkkll", "kkllkkll"} } },
-            { name = "Blue", hue = 215, gamma = 0.55, sprites = { {"b...bbb.", "bb.bbbbb", "bbbbbkbb", "bbbbbbbb", "bb.bbbbb", "b...bbb."}, {"..cc....", ".cwwc..c", "cbbbbccb", "bbbbbbbb", "BBBBBBBB"}, {"...oo...", "...oo...", "oooooooo", ".oooooo.", "..oooo..", ".oo..oo.", "oo....oo"} } },
-            { name = "Purple", hue = 270, gamma = 0.55, sprites = { {"....gg..", "...n....", ".vvvvvv.", "vvwvvvvv", ".vvvvvv.", "..vvvv..", "...vv..."}, {".pp..pp.", "..pppp..", ".eeeeee.", "ekkeekke", "eeekkeee", ".eeeeee.", ".ekeeke."}, {"k......k", "kk.kk.kk", "kkkkkkkk", "kkwkkwkk", ".kkkkkk.", "..k..k.."} } },
+            {
+                name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1,
+                pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
+                pal = {
+                    bg = Color3.fromRGB(252, 240, 234),
+                    panel = Color3.fromRGB(255, 248, 251),
+                    soft = Color3.fromRGB(252, 230, 238),
+                    header1 = Color3.fromRGB(252, 193, 220),
+                    header2 = Color3.fromRGB(205, 175, 235),
+                    accent1 = Color3.fromRGB(245, 170, 210),
+                    accent2 = Color3.fromRGB(190, 170, 230),
+                    accent3 = Color3.fromRGB(170, 200, 240),
+                    text = Color3.fromRGB(95, 70, 110),
+                    textSoft = Color3.fromRGB(170, 140, 180),
+                    stroke = Color3.fromRGB(240, 200, 220),
+                    track = Color3.fromRGB(240, 225, 240),
+                    off = Color3.fromRGB(220, 205, 230),
+                },
+                skins = {
+                    { Color3.fromRGB(252, 193, 220), Color3.fromRGB(230, 170, 220) },
+                    { Color3.fromRGB(205, 175, 235), Color3.fromRGB(180, 160, 230) },
+                    { Color3.fromRGB(170, 200, 240), Color3.fromRGB(150, 180, 230) },
+                    { Color3.fromRGB(255, 168, 150), Color3.fromRGB(238, 128, 142) },
+                    { Color3.fromRGB(200, 230, 200), Color3.fromRGB(170, 215, 180) },
+                    { Color3.fromRGB(255, 230, 170), Color3.fromRGB(245, 200, 150) },
+                },
+                sprites = {
+                    { -- bunny
+                        "...kk......kk...",
+                        "..kwwk....kwwk..",
+                        "..kwawk..kwawk..",
+                        "..kwawk..kwawk..",
+                        "..kwawk..kwawk..",
+                        "..kwawkkkkwawk..",
+                        "..kwwwwwwwwwwk..",
+                        ".kwwwwwwwwwwwwk.",
+                        ".kwwkwwwwwwkwwk.",
+                        ".kwwkwwwwwwkwwk.",
+                        ".kwapwwqqwwpawk.",
+                        ".kwwwwwkkwwwwwk.",
+                        "..kwwwkwwkwwwk..",
+                        "...kwwwwwwwwk...",
+                        "....kkkkkkkk....",
+                    },
+                    { -- heart
+                        "...kkk...kkk....",
+                        "..kqqqk.kqqqk...",
+                        ".kqpppqkqpppqk..",
+                        ".kqpwwppppppqk..",
+                        ".kqpwpppppppqk..",
+                        ".kqpppppppppqk..",
+                        ".kqpppppppppqk..",
+                        "..kqpppppppqk...",
+                        "...kqpppppqk....",
+                        "....kqpppqk.....",
+                        ".....kqpqk......",
+                        "......kqk.......",
+                        ".......k........",
+                    },
+                },
+            },
+            {
+                name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5,
+                pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
+                pal = {
+                    bg = Color3.fromRGB(255, 244, 232),
+                    panel = Color3.fromRGB(255, 251, 245),
+                    soft = Color3.fromRGB(255, 226, 220),
+                    header1 = Color3.fromRGB(240, 98, 104),
+                    header2 = Color3.fromRGB(204, 54, 80),
+                    accent1 = Color3.fromRGB(232, 84, 96),
+                    accent2 = Color3.fromRGB(92, 164, 96),
+                    accent3 = Color3.fromRGB(250, 190, 90),
+                    text = Color3.fromRGB(96, 42, 48),
+                    textSoft = Color3.fromRGB(176, 116, 112),
+                    stroke = Color3.fromRGB(244, 186, 180),
+                    track = Color3.fromRGB(250, 224, 216),
+                    off = Color3.fromRGB(226, 200, 192),
+                },
+                skins = {
+                    { Color3.fromRGB(238, 92, 100), Color3.fromRGB(200, 52, 76) },
+                    { Color3.fromRGB(120, 190, 110), Color3.fromRGB(78, 150, 90) },
+                    { Color3.fromRGB(255, 160, 164), Color3.fromRGB(238, 118, 134) },
+                    { Color3.fromRGB(250, 196, 96), Color3.fromRGB(232, 158, 60) },
+                    { Color3.fromRGB(170, 112, 86), Color3.fromRGB(130, 80, 62) },
+                    { Color3.fromRGB(214, 80, 140), Color3.fromRGB(170, 50, 110) },
+                },
+                sprites = {
+                    { -- strawberry
+                        ".....kk.kk......",
+                        "....kGgkgGk.....",
+                        "...kGgggggGk....",
+                        "..kkgGgggGgkk...",
+                        ".krrkkgGgkkrrk..",
+                        "krrtrrkkkrrrrrk.",
+                        "krtrrrrrrryrrrk.",
+                        "krryrrrrrrrrrrk.",
+                        "krrrrrryrrrryrk.",
+                        ".krrrrrrrrrrrk..",
+                        ".krryrrrrryrRk..",
+                        "..krrrrryrrRk...",
+                        "...krrrrrrRk....",
+                        "....kRrrRRk.....",
+                        ".....kRRRk......",
+                        "......kkk.......",
+                    },
+                    { -- mushroom
+                        ".....kkkkkk.....",
+                        "...kkrrrrrrkk...",
+                        "..krrwwrrrrrrk..",
+                        ".krrwwwwrrrwwrk.",
+                        ".krrwwwwrrrwwrk.",
+                        "krrrrwwrrrrrrrrk",
+                        "krrrrrrrrwwrrrrk",
+                        "krwwrrrrwwwwrrRk",
+                        "kRwwrrrrrwwrrRRk",
+                        ".kkkkkkkkkkkkkk.",
+                        "...kssssssssk...",
+                        "...ksksssksSk...",
+                        "...ksksssksSk...",
+                        "...kssssssSSk...",
+                        "....kkkkkkkk....",
+                    },
+                },
+            },
+            {
+                name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45,
+                pod = { Color3.fromRGB(255, 196, 116), Color3.fromRGB(250, 152, 64), Color3.fromRGB(226, 110, 40) },
+                pal = {
+                    bg = Color3.fromRGB(255, 246, 226),
+                    panel = Color3.fromRGB(255, 252, 242),
+                    soft = Color3.fromRGB(255, 232, 200),
+                    header1 = Color3.fromRGB(255, 170, 70),
+                    header2 = Color3.fromRGB(246, 118, 48),
+                    accent1 = Color3.fromRGB(250, 144, 54),
+                    accent2 = Color3.fromRGB(236, 100, 58),
+                    accent3 = Color3.fromRGB(110, 190, 230),
+                    text = Color3.fromRGB(110, 60, 30),
+                    textSoft = Color3.fromRGB(186, 134, 96),
+                    stroke = Color3.fromRGB(250, 206, 160),
+                    track = Color3.fromRGB(252, 230, 204),
+                    off = Color3.fromRGB(232, 212, 190),
+                },
+                skins = {
+                    { Color3.fromRGB(255, 166, 72), Color3.fromRGB(238, 120, 44) },
+                    { Color3.fromRGB(255, 208, 84), Color3.fromRGB(244, 172, 50) },
+                    { Color3.fromRGB(126, 200, 240), Color3.fromRGB(88, 160, 220) },
+                    { Color3.fromRGB(255, 132, 110), Color3.fromRGB(234, 96, 84) },
+                    { Color3.fromRGB(140, 204, 110), Color3.fromRGB(96, 168, 84) },
+                    { Color3.fromRGB(255, 186, 146), Color3.fromRGB(244, 146, 108) },
+                },
+                sprites = {
+                    { -- sun
+                        ".......oo.......",
+                        "..o....oo....o..",
+                        "...o........o...",
+                        ".....kkkkkk.....",
+                        "....kyyyyyyk....",
+                        "...kyzzyyyyyk...",
+                        "oo.kyzyyyyyyk.oo",
+                        "oo.kykyyyykyk.oo",
+                        "...kykyyyykyk...",
+                        "...kypyyyypYk...",
+                        "....kyykkyYk....",
+                        ".....kkkkkk.....",
+                        "...o........o...",
+                        "..o....oo....o..",
+                        ".......oo.......",
+                    },
+                    { -- orange
+                        "........kk......",
+                        ".......kGgk.....",
+                        "......kkGggk....",
+                        "....kkOkkkkk....",
+                        "...koooooookk...",
+                        "..kouuoooooook..",
+                        ".kouuooooooooOk.",
+                        ".kouoooooooooOk.",
+                        ".koooooooooooOk.",
+                        ".koooooooooooOk.",
+                        ".kooooooooooOOk.",
+                        "..koooooooOOOk..",
+                        "...kkoooOOOkk...",
+                        ".....kkkkkk.....",
+                    },
+                },
+            },
+            {
+                name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45,
+                pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
+                pal = {
+                    bg = Color3.fromRGB(255, 251, 224),
+                    panel = Color3.fromRGB(255, 254, 242),
+                    soft = Color3.fromRGB(255, 244, 190),
+                    header1 = Color3.fromRGB(248, 198, 58),
+                    header2 = Color3.fromRGB(232, 154, 38),
+                    accent1 = Color3.fromRGB(240, 180, 40),
+                    accent2 = Color3.fromRGB(120, 176, 76),
+                    accent3 = Color3.fromRGB(190, 132, 80),
+                    text = Color3.fromRGB(104, 74, 34),
+                    textSoft = Color3.fromRGB(176, 148, 96),
+                    stroke = Color3.fromRGB(246, 226, 150),
+                    track = Color3.fromRGB(250, 240, 200),
+                    off = Color3.fromRGB(232, 222, 186),
+                },
+                skins = {
+                    { Color3.fromRGB(250, 206, 70), Color3.fromRGB(236, 166, 40) },
+                    { Color3.fromRGB(164, 208, 88), Color3.fromRGB(120, 172, 68) },
+                    { Color3.fromRGB(180, 126, 86), Color3.fromRGB(138, 92, 62) },
+                    { Color3.fromRGB(255, 158, 170), Color3.fromRGB(238, 118, 138) },
+                    { Color3.fromRGB(255, 176, 84), Color3.fromRGB(238, 136, 54) },
+                    { Color3.fromRGB(132, 210, 178), Color3.fromRGB(92, 176, 144) },
+                },
+                sprites = {
+                    { -- lemon
+                        "..........kk....",
+                        ".........kggk...",
+                        "....kkkkkkgGk...",
+                        "...kyzzyyyykk...",
+                        "..kyzzyyyyyyyk..",
+                        ".kyzyyyyyyyyyyk.",
+                        "kyyyyyyyyyyyyyyk",
+                        "kyyyyyyyyyyyyyYk",
+                        "kyyyyyyyyyyyyyYk",
+                        ".kyyyyyyyyyyyYk.",
+                        "..kyyyyyyyyyYYk.",
+                        "...kkyyyyYYYkk..",
+                        ".....kkkkkkk....",
+                    },
+                    { -- monkey
+                        "....kkkkkkkk....",
+                        "...knnnnnnnnk...",
+                        ".kkknnnnnnnnkkk.",
+                        "kNNknNNnnNNnkNNk",
+                        "kNNknNNNNNNnkNNk",
+                        ".kkknNkNNkNnkkk.",
+                        "...knNkNNkNnk...",
+                        "...knNNNNNNnk...",
+                        "...kNNNkkNNNk...",
+                        "...kNNkNNkNNk...",
+                        "....kNNkkNNk....",
+                        ".....kkkkkk.....",
+                    },
+                    { -- banana
+                        "............kk..",
+                        "...........kmk..",
+                        "..........kyyk..",
+                        ".........kyyk...",
+                        "........kyzyk...",
+                        ".......kyzyyk...",
+                        ".k....kyzyyyk...",
+                        ".kk..kyzyyyYk...",
+                        ".kykkyzyyyyYk...",
+                        ".kyyyyyyyyYk....",
+                        "..kyyyyyyYYk....",
+                        "...kkyyYYkk.....",
+                        ".....kkkk.......",
+                    },
+                },
+            },
+            {
+                name = "Green", tag = "neo city", hue = 76, gamma = 0.4,
+                pod = { Color3.fromRGB(216, 255, 112), Color3.fromRGB(190, 244, 60), Color3.fromRGB(148, 206, 28) },
+                pal = {
+                    bg = Color3.fromRGB(244, 250, 230),
+                    panel = Color3.fromRGB(252, 255, 244),
+                    soft = Color3.fromRGB(226, 244, 190),
+                    header1 = Color3.fromRGB(46, 52, 38),
+                    header2 = Color3.fromRGB(20, 22, 18),
+                    accent1 = Color3.fromRGB(44, 50, 38),
+                    accent2 = Color3.fromRGB(108, 170, 18),
+                    accent3 = Color3.fromRGB(198, 255, 64),
+                    text = Color3.fromRGB(30, 36, 24),
+                    textSoft = Color3.fromRGB(120, 136, 100),
+                    stroke = Color3.fromRGB(200, 226, 150),
+                    track = Color3.fromRGB(226, 238, 204),
+                    off = Color3.fromRGB(206, 214, 192),
+                },
+                skins = {
+                    { Color3.fromRGB(58, 64, 48), Color3.fromRGB(24, 26, 20) },
+                    { Color3.fromRGB(176, 230, 48), Color3.fromRGB(128, 190, 22) },
+                    { Color3.fromRGB(64, 126, 66), Color3.fromRGB(38, 90, 46) },
+                    { Color3.fromRGB(150, 160, 146), Color3.fromRGB(108, 118, 104) },
+                    { Color3.fromRGB(60, 180, 150), Color3.fromRGB(36, 140, 116) },
+                    { Color3.fromRGB(214, 228, 70), Color3.fromRGB(178, 194, 36) },
+                },
+                sprites = {
+                    { -- bolt
+                        ".........KKKKK..",
+                        "........KllllK..",
+                        ".......KllllK...",
+                        "......KllllK....",
+                        ".....KllllK.....",
+                        "....KllllKKKK...",
+                        "...KlllllllllK..",
+                        "...KKKKKlllLK...",
+                        ".......KlllK....",
+                        "......KlllK.....",
+                        ".....KlLLK......",
+                        "....KlLLK.......",
+                        "....KLLK........",
+                        "....KKK.........",
+                    },
+                    { -- spark
+                        ".......KK.......",
+                        "......KllK......",
+                        "......KllK......",
+                        ".....KlllLK.....",
+                        ".....KlllLK.....",
+                        ".KKKKKlllLKKKKK.",
+                        "KllllllwlllllLLK",
+                        "KllllllllllllLLK",
+                        ".KKKKKlllLKKKKK.",
+                        ".....KlllLK.....",
+                        ".....KlllLK.....",
+                        "......KlLK......",
+                        "......KlLK......",
+                        ".......KK.......",
+                    },
+                },
+            },
+            {
+                name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45,
+                pod = { Color3.fromRGB(144, 202, 250), Color3.fromRGB(86, 158, 236), Color3.fromRGB(50, 108, 204) },
+                pal = {
+                    bg = Color3.fromRGB(236, 248, 252),
+                    panel = Color3.fromRGB(248, 253, 255),
+                    soft = Color3.fromRGB(210, 236, 248),
+                    header1 = Color3.fromRGB(86, 170, 236),
+                    header2 = Color3.fromRGB(50, 110, 204),
+                    accent1 = Color3.fromRGB(70, 150, 230),
+                    accent2 = Color3.fromRGB(44, 176, 188),
+                    accent3 = Color3.fromRGB(255, 170, 120),
+                    text = Color3.fromRGB(34, 62, 104),
+                    textSoft = Color3.fromRGB(112, 146, 180),
+                    stroke = Color3.fromRGB(176, 214, 240),
+                    track = Color3.fromRGB(214, 234, 246),
+                    off = Color3.fromRGB(196, 212, 226),
+                },
+                skins = {
+                    { Color3.fromRGB(96, 170, 244), Color3.fromRGB(56, 120, 214) },
+                    { Color3.fromRGB(70, 200, 200), Color3.fromRGB(40, 160, 170) },
+                    { Color3.fromRGB(84, 108, 190), Color3.fromRGB(50, 70, 146) },
+                    { Color3.fromRGB(255, 150, 130), Color3.fromRGB(240, 110, 100) },
+                    { Color3.fromRGB(240, 204, 140), Color3.fromRGB(220, 172, 100) },
+                    { Color3.fromRGB(130, 220, 180), Color3.fromRGB(90, 186, 150) },
+                },
+                sprites = {
+                    { -- fish
+                        "......kkkkk.....",
+                        "....kkbbbbbkk...",
+                        "kk.kbccbbbbbbk..",
+                        "kbkbcbbbbbbkwbk.",
+                        "kbbbbbbbbbbkkbk.",
+                        "kbbbbbBbbbbbbbk.",
+                        "kbkbbbBBbbbbok..",
+                        "kk.kbbbbbbbbk...",
+                        "....kkBBBBkk....",
+                        "......kkkk......",
+                    },
+                    { -- starfish
+                        ".......kk.......",
+                        "......kook......",
+                        "......kouk......",
+                        ".....kouook.....",
+                        "kkkkkkoooookkkkk",
+                        "kouoooookoooooOk",
+                        ".kooookooookoOk.",
+                        "..kkoooooooOkk..",
+                        "...kooooooOk....",
+                        "...koooOoooOk...",
+                        "..koooOkkoooOk..",
+                        "..kooOk..kooOk..",
+                        "..kkkk....kkkk..",
+                    },
+                },
+            },
+            {
+                name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45,
+                pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
+                pal = {
+                    bg = Color3.fromRGB(246, 238, 252),
+                    panel = Color3.fromRGB(252, 248, 255),
+                    soft = Color3.fromRGB(232, 216, 246),
+                    header1 = Color3.fromRGB(150, 96, 214),
+                    header2 = Color3.fromRGB(84, 50, 140),
+                    accent1 = Color3.fromRGB(140, 90, 206),
+                    accent2 = Color3.fromRGB(232, 106, 168),
+                    accent3 = Color3.fromRGB(64, 48, 80),
+                    text = Color3.fromRGB(58, 36, 84),
+                    textSoft = Color3.fromRGB(140, 116, 166),
+                    stroke = Color3.fromRGB(214, 190, 236),
+                    track = Color3.fromRGB(232, 220, 244),
+                    off = Color3.fromRGB(210, 200, 222),
+                },
+                skins = {
+                    { Color3.fromRGB(160, 104, 224), Color3.fromRGB(112, 66, 178) },
+                    { Color3.fromRGB(78, 62, 96), Color3.fromRGB(44, 34, 58) },
+                    { Color3.fromRGB(244, 130, 186), Color3.fromRGB(216, 90, 150) },
+                    { Color3.fromRGB(196, 166, 242), Color3.fromRGB(162, 126, 218) },
+                    { Color3.fromRGB(150, 60, 130), Color3.fromRGB(110, 40, 98) },
+                    { Color3.fromRGB(170, 164, 190), Color3.fromRGB(130, 124, 154) },
+                },
+                sprites = {
+                    { -- grapes
+                        ".........kk.....",
+                        "........kgGk....",
+                        ".......kkmkk....",
+                        ".....kkvvkvvkk..",
+                        "....kvxvkvxvvVk.",
+                        "....kvvvkvvvvVk.",
+                        "...kkvvkvvkvvkk.",
+                        "...kvxvkvxvkvVk.",
+                        "...kvvvkvvvkvVk.",
+                        "....kkvvkvvVkk..",
+                        ".....kvxvvVk....",
+                        ".....kvvvVVk....",
+                        "......kvVVk.....",
+                        ".......kkk......",
+                    },
+                    { -- skull
+                        "..kkk......kkk..",
+                        ".kqppk.kk.kppqk.",
+                        ".kqpppkqqkpppqk.",
+                        "..kkkkkkkkkkkk..",
+                        "..keeeeeeeeeEk..",
+                        ".keeeeeeeeeeeEk.",
+                        ".kekkkeeekkkeEk.",
+                        ".kekKkeeekKkeEk.",
+                        ".kekkkekekkkeEk.",
+                        ".keeeeekeeeeeEk.",
+                        "..keeeeeeeeeEk..",
+                        "...kekekekeEk...",
+                        "...keeeeeeEEk...",
+                        "....kkkkkkkk....",
+                    },
+                },
+            },
         }
         local theme = THEMES[1]
         local function drawSprite(parent, rows, pos, px)
@@ -1358,28 +1808,61 @@ local function BuildUI()
             holder.Parent = parent
             return holder
         end
-        -- a spot is a place that always shows sprite number `which` of the current theme
+        -- a spot is a place that always shows sprite number `which` of the current theme (wrapping round)
         local spriteSpots, liveSprites = {}, {}
+        local function drawSpot(spot)
+            local sprites = theme.sprites
+            liveSprites[#liveSprites + 1] = drawSprite(spot.parent, sprites[(spot.which - 1) % #sprites + 1], spot.pos, spot.px)
+        end
         local function addSpot(parent, which, pos, px)
             local spot = { parent = parent, which = which, pos = pos, px = px }
             spriteSpots[#spriteSpots + 1] = spot
-            liveSprites[#liveSprites + 1] = drawSprite(parent, theme.sprites[which], pos, px)
+            drawSpot(spot)
         end
         local function redrawSprites()
             for _, s in ipairs(liveSprites) do s:Destroy() end
             liveSprites = {}
-            for _, spot in ipairs(spriteSpots) do
-                liveSprites[#liveSprites + 1] = drawSprite(spot.parent, theme.sprites[spot.which], spot.pos, spot.px)
-            end
+            for _, spot in ipairs(spriteSpots) do drawSpot(spot) end
         end
-        -- home wallpaper, then one each side of the wheel
-        addSpot(wall, 1, UDim2.fromOffset(8, 240), 4)
-        addSpot(wall, 2, UDim2.fromOffset(298, 244), 4)
-        addSpot(wall, 3, UDim2.fromOffset(96, 250), 3)
-        addSpot(wall, 2, UDim2.fromOffset(6, 74), 3)
-        addSpot(wall, 3, UDim2.fromOffset(306, 78), 3)
-        addSpot(wheelWrap, 1, UDim2.fromOffset(22, 58), 4)
-        addSpot(wheelWrap, 3, UDim2.fromOffset(282, 58), 4)
+
+        -- Charms: two straps hang from a lanyard loop on the right edge and sway
+        local LOOP_Y = 64
+        local lanyard = Instance.new("Frame")
+        lanyard.Size = UDim2.new(0, 10, 0, 10)
+        lanyard.Position = UDim2.new(1, -4, 0, LOOP_Y - 5)
+        lanyard.BackgroundTransparency = 1
+        lanyard.Parent = main
+        corner(lanyard, 5)
+        stroke(lanyard, Color3.fromRGB(150, 130, 160), 2)
+        local CHARM_PX = 3
+        local function charm(which, length, fromDeg, toDeg, period)
+            -- GUI rotation pivots on the centre, so the arm is twice the strap length with the strap in its lower half
+            local arm = Instance.new("Frame")
+            arm.AnchorPoint = Vector2.new(0.5, 0.5)
+            arm.Size = UDim2.new(0, 16 * CHARM_PX, 0, (length + 8 + 16 * CHARM_PX) * 2)
+            arm.Position = UDim2.new(1, 1, 0, LOOP_Y)
+            arm.BackgroundTransparency = 1
+            arm.Rotation = fromDeg
+            arm.Parent = main
+            local cord = Instance.new("Frame")
+            cord.Size = UDim2.new(0, 2, 0, length)
+            cord.Position = UDim2.new(0.5, -1, 0.5, 0)
+            cord.BackgroundColor3 = PAL.accent2
+            cord.BorderSizePixel = 0
+            cord.Parent = arm
+            local bead = Instance.new("Frame")
+            bead.Size = UDim2.new(0, 8, 0, 8)
+            bead.Position = UDim2.new(0.5, -4, 0.5, length - 2)
+            bead.BackgroundColor3 = PAL.white
+            bead.BorderSizePixel = 0
+            bead.Parent = arm
+            corner(bead, 4)
+            stroke(bead, PAL.accent1, 1.5)
+            addSpot(arm, which, UDim2.new(0, 0, 0.5, length + 8), CHARM_PX)
+            TweenService:Create(arm, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = toDeg}):Play()
+        end
+        charm(1, 24, -26, -14, 2.4)
+        charm(2, 96, -12, -5, 3.1)
 
         local userTabs = 0
         function window:CreateTab(name, _icon)
@@ -1389,7 +1872,8 @@ local function BuildUI()
                 userTabs = userTabs + 1
                 idx = userTabs
             end
-            local skin = APP_SKINS[((idx - 1) % #APP_SKINS) + 1]
+            local skinIdx = ((idx - 1) % 6) + 1
+            local skin = theme.skins[skinIdx]
             local iconChar = APP_ICONS[name] or APP_ICONS_TXT[((idx - 1) % #APP_ICONS_TXT) + 1]
 
             -- App icon tile on home grid
@@ -1435,7 +1919,7 @@ local function BuildUI()
             igrad.Rotation = 135
             -- edge: bright on top, the skin's darker tone underneath
             local faceEdge = stroke(iconFace, PAL.white, 1.5)
-            gradient(faceEdge, {PAL.white, skin[2]}, 90)
+            local faceEdgeGrad = gradient(faceEdge, {PAL.white, skin[2]}, 90)
             -- lower half darkens slightly, so the tile reads as a domed button
             local iconShade = Instance.new("Frame")
             iconShade.Size = UDim2.new(1, 0, 0.5, 0)
@@ -1474,7 +1958,7 @@ local function BuildUI()
                 g.Parent = iconFace
                 return g
             end
-            glyph(2, shadeColor, 0.45)
+            local glyphShadow = glyph(2, shadeColor, 0.45)
             glyph(0, PAL.white, 0)
 
             local lbl = Instance.new("TextLabel")
@@ -1528,7 +2012,7 @@ local function BuildUI()
             pageHdr.BorderSizePixel = 0
             pageHdr.Parent = pageFrame
             corner(pageHdr, 12)
-            gradient(pageHdr, {skin[1], skin[2]}, 30)
+            local hdrGrad = gradient(pageHdr, {skin[1], skin[2]}, 30)
             stroke(pageHdr, PAL.white, 1, 0.4)
             local hdrGloss = Instance.new("Frame")
             hdrGloss.Size = UDim2.new(1, -8, 0.5, 0)
@@ -1575,7 +2059,7 @@ local function BuildUI()
             pageIcon.TextStrokeTransparency = 0.5
             pageIcon.TextStrokeColor3 = PAL.text
             pageIcon.Parent = pageBadge
-            addSpot(pageHdr, (idx - 1) % 3 + 1, UDim2.new(1, -36, 0.5, -12), 3)
+            addSpot(pageHdr, idx, UDim2.new(1, -40, 0.5, -16), 2)
 
             local pageTitle = Instance.new("TextLabel")
             pageTitle.BackgroundTransparency = 1
@@ -1625,6 +2109,23 @@ local function BuildUI()
 
             local tab = { _page = page, _appBtn = appBtn, _pageFrame = pageFrame, _iconBg = iconBg, _lbl = lbl }
             table.insert(window._tabs, tab)
+            -- repaints the icon and the page header in the current theme's colour for this app
+            function tab._paint()
+                local sk = theme.skins[skinIdx]
+                local shade = sk[2]:Lerp(Color3.new(0, 0, 0), 0.35)
+                iconShadow.BackgroundColor3 = shade
+                glyphShadow.TextColor3 = shade
+                iconFace.BackgroundColor3 = sk[1]
+                igrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0,   sk[1]:Lerp(Color3.new(1, 1, 1), 0.25)),
+                    ColorSequenceKeypoint.new(0.5, sk[1]),
+                    ColorSequenceKeypoint.new(1,   sk[2]),
+                })
+                faceEdgeGrad.Color = ColorSequence.new(PAL.white, sk[2])
+                hdrShadow.BackgroundColor3 = sk[2]:Lerp(Color3.new(0, 0, 0), 0.3)
+                pageHdr.BackgroundColor3 = sk[1]
+                hdrGrad.Color = ColorSequence.new(sk[1], sk[2])
+            end
 
             backBtn.MouseButton1Click:Connect(function() navTo(home, "back") end)
             appBtn.MouseButton1Click:Connect(function()
@@ -2438,24 +2939,37 @@ local function BuildUI()
             loadFrame:Destroy()
         end)
 
-        -- Themes: every colour in the UI is the pink original with its hue turned and its
-        -- saturation raised (s ^ gamma). Both steps are reversible, so switching themes re-tints
-        -- whatever is on screen now, plus the palette that later tweens and new rows read from.
+        -- Theme switching. A colour that is exactly one of the old theme's palette or shell colours
+        -- becomes the same slot of the new theme; every other colour (shading, trim) has its hue
+        -- turned and saturation raised (s ^ gamma), which is reversible, so themes can be swapped freely.
         local THEME_FOLDER, THEME_FILE = "Sayhoot", "Sayhoot/theme.txt"
+        local function colorKey(c)
+            return math.floor(c.R * 255 + 0.5) * 65536 + math.floor(c.G * 255 + 0.5) * 256 + math.floor(c.B * 255 + 0.5)
+        end
+        local function exempt(d)
+            while d and d ~= root do
+                if d:GetAttribute("NoTheme") then return true end
+                d = d.Parent
+            end
+            return false
+        end
+        local refreshCards
         local function applyTheme(t)
             local turn, power = (t.hue - theme.hue) / 360, t.gamma / theme.gamma
-            theme = t
+            local swap = {}
+            for slot, c in pairs(theme.pal) do swap[colorKey(c)] = t.pal[slot] end
+            for i, c in ipairs(theme.pod) do swap[colorKey(c)] = t.pod[i] end
             local function tint(c)
+                local exact = swap[colorKey(c)]
+                if exact then return exact end
                 local h, s, v = c:ToHSV()
                 return Color3.fromHSV((h + turn) % 1, s ^ power, v)
             end
-            for key, c in pairs(PAL) do PAL[key] = tint(c) end
-            for _, skin in ipairs(APP_SKINS) do
-                skin[1] = tint(skin[1]); skin[2] = tint(skin[2])
-            end
+            theme = t
+            for slot, c in pairs(t.pal) do PAL[slot] = c end
             for _, d in ipairs(root:GetDescendants()) do
-                -- colour pickers and their swatches show the user's own colours
-                if d:GetAttribute("NoTheme") or d.Parent:GetAttribute("NoTheme") then continue end
+                -- sprites, theme cards and colour pickers keep their own colours
+                if exempt(d) then continue end
                 if d:IsA("GuiObject") then
                     d.BackgroundColor3 = tint(d.BackgroundColor3)
                     if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
@@ -2474,17 +2988,124 @@ local function BuildUI()
                     d.Color = ColorSequence.new(points)
                 end
             end
+            for _, tb in ipairs(window._tabs) do tb._paint() end
             redrawSprites()
+            refreshCards()
         end
+
+        -- Themes page: one card per theme, painted in that theme's own colours
         local themesTab = window:CreateTab("Themes")
-        themesTab:CreateSection("iPod colour")
-        for _, t in ipairs(THEMES) do
-            themesTab:CreateButton({ Name = t.name, Callback = function()
+        themesTab:CreateSection("pick your iPod")
+        local CARD_H, HERO_H, CARD_GAP = 104, 92, 8
+        local cardArea = Instance.new("Frame")
+        cardArea.Size = UDim2.new(1, 0, 0, HERO_H + 3 * (CARD_H + CARD_GAP))
+        cardArea.BackgroundTransparency = 1
+        cardArea.Parent = themesTab._page
+        local cards = {}
+        local function themeCard(t, pos, size)
+            local shade = t.pod[3]:Lerp(Color3.new(0, 0, 0), 0.45)
+            local card = Instance.new("TextButton")
+            card.Text = ""; card.AutoButtonColor = false
+            card.Position = pos
+            card.Size = size
+            card.BackgroundColor3 = PAL.white
+            card.BorderSizePixel = 0
+            card:SetAttribute("NoTheme", true)
+            card.Parent = cardArea
+            corner(card, 14)
+            local body = Instance.new("UIGradient", card)
+            body.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, t.pod[1]),
+                ColorSequenceKeypoint.new(0.5, t.pod[2]),
+                ColorSequenceKeypoint.new(1, t.pod[3]),
+            })
+            body.Rotation = 115
+            local ring = stroke(card, PAL.white, 1.5, 0.4)
+            local gloss = Instance.new("Frame")
+            gloss.Size = UDim2.new(1, -8, 0.45, 0)
+            gloss.Position = UDim2.new(0, 4, 0, 3)
+            gloss.BackgroundColor3 = PAL.white
+            gloss.BorderSizePixel = 0
+            gloss.Parent = card
+            corner(gloss, 11)
+            local glossGrad = Instance.new("UIGradient", gloss)
+            glossGrad.Transparency = NumberSequence.new(0.72, 1)
+            glossGrad.Rotation = 90
+            -- sprite on a soft white plate, like a sticker
+            local plate = Instance.new("Frame")
+            plate.Size = UDim2.new(0, 56, 0, 56)
+            plate.Position = UDim2.new(0, 8, 0.5, -28)
+            plate.BackgroundColor3 = PAL.white
+            plate.BackgroundTransparency = 0.25
+            plate.BorderSizePixel = 0
+            plate.Parent = card
+            corner(plate, 12)
+            drawSprite(plate, t.sprites[1], UDim2.new(0, 4, 0, 4), 3)
+            local function line(text, y, font, size)
+                local l = Instance.new("TextLabel")
+                l.BackgroundTransparency = 1
+                l.Position = UDim2.new(0, 72, 0.5, y)
+                l.Size = UDim2.new(1, -78, 0, size + 2)
+                l.Text = text
+                l.Font = font; l.TextSize = size
+                l.TextColor3 = PAL.white
+                l.TextStrokeColor3 = shade
+                l.TextStrokeTransparency = 0.55
+                l.TextXAlignment = Enum.TextXAlignment.Left
+                l.TextTruncate = Enum.TextTruncate.AtEnd
+                l.Parent = card
+                return l
+            end
+            line(t.name, -34, FONT_BOLD, 15)
+            line(t.tag, -16, FONT, 10)
+            -- the theme's main colours as a row of beads
+            for i, slot in ipairs({"header2", "accent1", "accent2", "accent3"}) do
+                local beadDot = Instance.new("Frame")
+                beadDot.Size = UDim2.new(0, 10, 0, 10)
+                beadDot.Position = UDim2.new(0, 72 + (i - 1) * 14, 0.5, 2)
+                beadDot.BackgroundColor3 = t.pal[slot]
+                beadDot.BorderSizePixel = 0
+                beadDot.Parent = card
+                corner(beadDot, 5)
+                stroke(beadDot, PAL.white, 1.5)
+            end
+            local pill = Instance.new("TextLabel")
+            pill.Size = UDim2.new(0, 62, 0, 16)
+            pill.Position = UDim2.new(0, 72, 0.5, 18)
+            pill.BackgroundColor3 = PAL.white
+            pill.BorderSizePixel = 0
+            pill.Text = "EQUIPPED"
+            pill.Font = FONT_BOLD; pill.TextSize = 9
+            pill.TextColor3 = shade
+            pill.Parent = card
+            corner(pill, 8)
+            local zoom = Instance.new("UIScale", card)
+            card.MouseEnter:Connect(function() TW(zoom, 0.15, {Scale = 1.03}):Play() end)
+            card.MouseLeave:Connect(function() TW(zoom, 0.15, {Scale = 1}):Play() end)
+            card.MouseButton1Click:Connect(function()
+                if t == theme then return end
                 applyTheme(t)
                 if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
                 writefile(THEME_FILE, t.name)
-            end })
+            end)
+            cards[#cards + 1] = { theme = t, ring = ring, pill = pill }
         end
+        function refreshCards()
+            for _, c in ipairs(cards) do
+                local on = c.theme == theme
+                c.pill.Visible = on
+                c.ring.Thickness = on and 3 or 1.5
+                c.ring.Transparency = on and 0 or 0.4
+            end
+        end
+        -- the original gets a full-width card, the six colours sit in two columns under it
+        themeCard(THEMES[1], UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, HERO_H))
+        for i = 2, #THEMES do
+            local col, row = (i - 2) % 2, math.floor((i - 2) / 2)
+            themeCard(THEMES[i], UDim2.new(col * 0.5, col * 4, 0, HERO_H + CARD_GAP + row * (CARD_H + CARD_GAP)), UDim2.new(0.5, -4, 0, CARD_H))
+        end
+        refreshCards()
+
         -- restore the saved theme just before the loading cover lifts, once the script's apps exist
         if isfile(THEME_FILE) then
             local saved = readfile(THEME_FILE)
