@@ -1,6 +1,9 @@
 -- Sayhoot Phone UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
+-- Key system: a raw link to the list of valid keys, one per line. Leave it empty for no lock screen.
+local KEY_URL = "https://pastebin.com/raw/5GUZ8NU6"
+
 -- Spotify sync. Players set it up in the Music app. A client ID written here is used by players who
 -- have not entered their own; the redirect address must be registered on the Spotify app as it is here.
 local SPOTIFY_CLIENT_ID = ""
@@ -157,184 +160,6 @@ local function BuildUI()
         if self._root then pcall(function() self._root:Destroy() end) end
     end
     function lib:Destroy() self:Unload() end
-
-    function lib:PromptKey(opts)
-        local gui = Instance.new("ScreenGui")
-        gui.Name = "SayhootKey"
-        gui.ResetOnSpawn = false
-        gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-        gui.IgnoreGuiInset = true
-        gui.Parent = (gethui and gethui()) or CoreGui
-
-        local SHOWN_POS  = UDim2.new(0.5, -150, 0.5, -170)
-        local HIDDEN_POS = UDim2.new(0.5, -150, 1, 60)
-        local ERROR_COLOR = Color3.fromRGB(225, 110, 140)
-
-        local body = Instance.new("Frame")
-        body.Size = UDim2.new(0, 300, 0, 340)
-        body.Position = HIDDEN_POS
-        body.BackgroundColor3 = Color3.fromRGB(248, 190, 215)
-        body.BorderSizePixel = 0
-        body.Parent = gui
-        corner(body, 28)
-        stroke(body, Color3.fromRGB(230, 165, 200), 2)
-        local bodyGrad = Instance.new("UIGradient", body)
-        bodyGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0,    Color3.fromRGB(255, 220, 232)),
-            ColorSequenceKeypoint.new(0.35, Color3.fromRGB(248, 190, 215)),
-            ColorSequenceKeypoint.new(1,    Color3.fromRGB(230, 165, 200)),
-        })
-        bodyGrad.Rotation = 90
-
-        local screen = Instance.new("Frame")
-        screen.Size = UDim2.new(1, -24, 1, -24)
-        screen.Position = UDim2.new(0, 12, 0, 12)
-        screen.BackgroundColor3 = PAL.panel
-        screen.BorderSizePixel = 0
-        screen.Parent = body
-        corner(screen, 14); stroke(screen, PAL.stroke, 1.5)
-
-        local closeBtn = Instance.new("TextButton")
-        closeBtn.Size = UDim2.new(0, 24, 0, 24)
-        closeBtn.Position = UDim2.new(1, -32, 0, 8)
-        closeBtn.BackgroundColor3 = PAL.white
-        closeBtn.Text = "×"
-        closeBtn.Font = FONT_BOLD; closeBtn.TextSize = 16
-        closeBtn.TextColor3 = PAL.accent2
-        closeBtn.AutoButtonColor = false
-        closeBtn.Parent = screen
-        corner(closeBtn, 8); stroke(closeBtn, PAL.stroke, 1)
-        closeBtn.MouseEnter:Connect(function() TW(closeBtn, 0.15, {BackgroundColor3 = PAL.accent1, TextColor3 = PAL.white}):Play() end)
-        closeBtn.MouseLeave:Connect(function() TW(closeBtn, 0.15, {BackgroundColor3 = PAL.white, TextColor3 = PAL.accent2}):Play() end)
-
-        local icon = Instance.new("Frame")
-        icon.Size = UDim2.new(0, 64, 0, 64)
-        icon.Position = UDim2.new(0.5, -32, 0, 26)
-        icon.BackgroundColor3 = PAL.header1
-        icon.BorderSizePixel = 0
-        icon.Parent = screen
-        corner(icon, 18)
-        gradient(icon, {PAL.header1, PAL.header2}, 45)
-        stroke(icon, PAL.white, 2, 0.2)
-        local iconTxt = Instance.new("TextLabel")
-        iconTxt.BackgroundTransparency = 1
-        iconTxt.Size = UDim2.new(1, 0, 1, 0)
-        iconTxt.Text = "♡"
-        iconTxt.Font = FONT_BOLD; iconTxt.TextSize = 34
-        iconTxt.TextColor3 = PAL.white
-        iconTxt.TextStrokeTransparency = 0.5
-        iconTxt.TextStrokeColor3 = PAL.text
-        iconTxt.Parent = icon
-        TweenService:Create(iconTxt, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {TextSize = 38}):Play()
-
-        local function line(text, y, height, font, size, color)
-            local l = Instance.new("TextLabel")
-            l.BackgroundTransparency = 1
-            l.Position = UDim2.new(0, 12, 0, y)
-            l.Size = UDim2.new(1, -24, 0, height)
-            l.Text = text
-            l.Font = font; l.TextSize = size
-            l.TextColor3 = color
-            l.TextTruncate = Enum.TextTruncate.AtEnd
-            l.Parent = screen
-            return l
-        end
-        line(opts.Title, 100, 22, FONT_BOLD, 16, PAL.accent2)
-        line(opts.Subtitle, 124, 16, FONT, 11, PAL.textSoft)
-
-        local box = Instance.new("TextBox")
-        box.Size = UDim2.new(1, -40, 0, 34)
-        box.Position = UDim2.new(0, 20, 0, 154)
-        box.BackgroundColor3 = PAL.white
-        box.BorderSizePixel = 0
-        box.Text = ""
-        box.PlaceholderText = "paste your key"
-        box.Font = FONT; box.TextSize = 12
-        box.TextColor3 = PAL.text
-        box.PlaceholderColor3 = PAL.textSoft
-        box.ClearTextOnFocus = false
-        box.ClipsDescendants = true
-        box.Parent = screen
-        corner(box, 8)
-        local boxStroke = stroke(box, PAL.stroke, 1)
-        box.Focused:Connect(function() TW(boxStroke, 0.15, {Color = PAL.accent1, Thickness = 1.4}):Play() end)
-
-        local status = line("", 194, 16, FONT, 10, PAL.textSoft)
-
-        local unlockBtn = Instance.new("TextButton")
-        unlockBtn.Size = UDim2.new(1, -40, 0, 36)
-        unlockBtn.Position = UDim2.new(0, 20, 0, 218)
-        unlockBtn.BackgroundColor3 = PAL.accent1
-        unlockBtn.BorderSizePixel = 0
-        unlockBtn.Text = "unlock ♡"
-        unlockBtn.Font = FONT_BOLD; unlockBtn.TextSize = 12
-        unlockBtn.TextColor3 = PAL.white
-        unlockBtn.TextStrokeTransparency = 0.5
-        unlockBtn.TextStrokeColor3 = PAL.text
-        unlockBtn.AutoButtonColor = false
-        unlockBtn.Parent = screen
-        corner(unlockBtn, 10)
-        gradient(unlockBtn, {Color3.fromRGB(255, 205, 225), PAL.accent2}, 90)
-        stroke(unlockBtn, PAL.accent2, 1.4)
-        unlockBtn.MouseEnter:Connect(function() TW(unlockBtn, 0.15, {BackgroundColor3 = Color3.fromRGB(255, 190, 215)}):Play() end)
-        unlockBtn.MouseLeave:Connect(function() TW(unlockBtn, 0.15, {BackgroundColor3 = PAL.accent1}):Play() end)
-
-        line("made by sayhoot", 272, 14, FONT, 10, PAL.textSoft)
-
-        local finished = Instance.new("BindableEvent")
-        local busy = false
-
-        local function setStatus(text, color)
-            status.Text = text
-            status.TextColor3 = color
-        end
-
-        local function shake()
-            for _, dx in ipairs({-8, 8, -5, 5, 0}) do
-                TW(body, 0.05, {Position = SHOWN_POS + UDim2.fromOffset(dx, 0)}):Play()
-                task.wait(0.05)
-            end
-        end
-
-        local function submit()
-            if busy then return end
-            local key = box.Text:match("^%s*(.-)%s*$")
-            if key == "" then
-                setStatus("enter a key first", PAL.textSoft)
-                return
-            end
-            busy = true
-            setStatus("checking...", PAL.textSoft)
-            local verdict = opts.Validate(key)
-            if verdict == true then
-                setStatus("welcome ♡", PAL.accent2)
-                task.wait(0.4)
-                finished:Fire(key)
-                return
-            end
-            setStatus(verdict == false and "wrong key" or "couldn't reach the key server, try again", ERROR_COLOR)
-            shake()
-            busy = false
-        end
-
-        unlockBtn.MouseButton1Click:Connect(submit)
-        box.FocusLost:Connect(function(enterPressed)
-            TW(boxStroke, 0.15, {Color = PAL.stroke, Thickness = 1}):Play()
-            if enterPressed then submit() end
-        end)
-        closeBtn.MouseButton1Click:Connect(function()
-            if not busy then finished:Fire(nil) end
-        end)
-
-        TweenService:Create(body, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = SHOWN_POS}):Play()
-        local acceptedKey = finished.Event:Wait()
-        finished:Destroy()
-        local slideOut = TweenService:Create(body, TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = HIDDEN_POS})
-        slideOut:Play()
-        slideOut.Completed:Wait()
-        gui:Destroy()
-        return acceptedKey
-    end
 
     function lib:CreateWindow(opts)
         opts = opts or {}
@@ -1619,7 +1444,7 @@ local function BuildUI()
         local NAV_INFO = TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
         local navigating = false
         local function navTo(target, dir, origin)
-            if navigating or window._current == target then return end
+            if window._locked or navigating or window._current == target then return end
             navigating = true
             local cur = window._current
             local w = screen.AbsoluteSize.X
@@ -1665,7 +1490,7 @@ local function BuildUI()
         end
         local function step(delta)
             local tabs = window._tabs
-            if #tabs == 0 or navigating then return end
+            if window._locked or #tabs == 0 or navigating then return end
             local idx = 0
             for i, tb in ipairs(tabs) do
                 if tb._pageFrame == window._current then idx = i break end
@@ -1729,6 +1554,7 @@ local function BuildUI()
         -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
         local THEMES = {
             {
+                loading = { "blowing bubblegum...", "brushing the bunny...", "ready ♡" },
                 name = "Pink", tag = "bubblegum bunny", hue = 334, gamma = 1, pattern = "candy",
                 pod = { Color3.fromRGB(255, 220, 232), Color3.fromRGB(248, 190, 215), Color3.fromRGB(230, 165, 200) },
                 pal = {
@@ -1794,6 +1620,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "picking strawberries...", "watering mushrooms...", "ready ♡" },
                 name = "Red", tag = "strawberry village", hue = 354, gamma = 0.5, pattern = "village",
                 pod = { Color3.fromRGB(250, 128, 128), Color3.fromRGB(228, 76, 88), Color3.fromRGB(188, 46, 70) },
                 pal = {
@@ -1859,6 +1686,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "chasing the sunset...", "warming up...", "ready ♡" },
                 name = "Orange", tag = "sunny day", hue = 24, gamma = 0.45, pattern = "sunset",
                 pod = { Color3.fromRGB(255, 196, 116), Color3.fromRGB(250, 152, 64), Color3.fromRGB(226, 110, 40) },
                 pal = {
@@ -1924,6 +1752,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "squeezing lemons...", "peeling bananas...", "ready ♡" },
                 name = "Yellow", tag = "lemonade stand", hue = 46, gamma = 0.45, pattern = "lemonade",
                 pod = { Color3.fromRGB(255, 238, 140), Color3.fromRGB(252, 214, 80), Color3.fromRGB(230, 174, 44) },
                 pal = {
@@ -2007,6 +1836,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "switching on the neon...", "tuning the city...", "ready ♡" },
                 name = "Green", tag = "neo city", hue = 76, gamma = 0.4, pattern = "neo", charmText = { "NCT", "127" },
                 pod = { Color3.fromRGB(216, 255, 112), Color3.fromRGB(190, 244, 60), Color3.fromRGB(148, 206, 28) },
                 pal = {
@@ -2072,6 +1902,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "diving in...", "counting fish...", "ready ♡" },
                 name = "Blue", tag = "ocean deep", hue = 214, gamma = 0.45, pattern = "ocean",
                 pod = { Color3.fromRGB(144, 202, 250), Color3.fromRGB(86, 158, 236), Color3.fromRGB(50, 108, 204) },
                 pal = {
@@ -2137,6 +1968,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "waking the bats...", "lighting the castle...", "ready ♡" },
                 name = "Purple", tag = "grape & gloom", hue = 268, gamma = 0.45, pattern = "midnight",
                 pod = { Color3.fromRGB(180, 134, 232), Color3.fromRGB(136, 88, 202), Color3.fromRGB(92, 54, 156) },
                 pal = {
@@ -2202,6 +2034,7 @@ local function BuildUI()
                 },
             },
             {
+                loading = { "untangling earbuds...", "charging...", "ready ♡" },
                 name = "White", tag = "default", hue = 230, gamma = 1.8, pattern = "classic", darkText = true,
                 pod = { Color3.fromRGB(250, 250, 252), Color3.fromRGB(236, 236, 240), Color3.fromRGB(204, 204, 214) },
                 pal = {
@@ -2268,6 +2101,17 @@ local function BuildUI()
             },
         }
         local theme = THEMES[1]
+        -- The UI is built in Pink. `wanted` is the theme it switches to once it is built: the saved
+        -- choice, or White.
+        local THEME_FOLDER, THEME_FILE = "Sayhoot", "Sayhoot/theme.txt"
+        local wanted = THEMES[#THEMES]
+        assert(wanted.name == "White", "the default theme must be last in THEMES")
+        if isfile(THEME_FILE) then
+            local saved = readfile(THEME_FILE)
+            for _, t in ipairs(THEMES) do
+                if t.name == saved then wanted = t end
+            end
+        end
         local function drawSprite(parent, rows, pos, px)
             local holder = Instance.new("Frame")
             holder.Size = UDim2.fromOffset(#rows[1] * px, #rows * px)
@@ -2297,6 +2141,18 @@ local function BuildUI()
             return holder
         end
         -- a spot is a place that always shows sprite number `which` of the current theme (wrapping round)
+        -- draws a sprite with its drawn pixels centred in the parent: the art does not sit in the middle of its grid
+        local function drawSpriteCentred(parent, rows, px)
+            local left, right, top, bottom = math.huge, 0, math.huge, 0
+            for r, row in ipairs(rows) do
+                local first, last = row:find("[^.]"), row:match(".*()[^.]")
+                if first then
+                    left, right, top, bottom = math.min(left, first), math.max(right, last), math.min(top, r), r
+                end
+            end
+            return drawSprite(parent, rows, UDim2.new(0.5, -math.floor((left - 1 + right) * px / 2 + 0.5),
+                0.5, -math.floor((top - 1 + bottom) * px / 2 + 0.5)), px)
+        end
         local spriteSpots, liveSprites = {}, {}
         local function drawSpot(spot)
             local text = spot.charm and theme.charmText and theme.charmText[spot.which]
@@ -2654,6 +2510,12 @@ local function BuildUI()
             end))
         end
 
+        -- Tab builders can run after a theme is on (the script builds its tabs once the lock screen opens),
+        -- but their hard-coded shading colours are written for Pink. fromPink carries such a colour to
+        -- the current theme exactly as applyTheme would have; applyTheme keeps it current.
+        local fromPink = function(c) return c end
+        local function lit(r, g, b) return fromPink(Color3.fromRGB(r, g, b)) end
+
         local userTabs = 0
         local BUILT_IN_APPS = { Themes = APPS_PER_PAGE + 1, Music = APPS_PER_PAGE + 2 }
         function window:CreateTab(name, _icon)
@@ -2915,12 +2777,12 @@ local function BuildUI()
                 f.BackgroundColor3 = PAL.panel
                 f.BorderSizePixel = 0
                 f.Parent = page
-                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, lit(226, 178, 205)}, 90)
                 -- subtle depth gradient (lighter top, warmer bottom)
                 local rg = Instance.new("UIGradient", f)
                 rg.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 251, 253)),
-                    ColorSequenceKeypoint.new(1,   Color3.fromRGB(246, 232, 240)),
+                    ColorSequenceKeypoint.new(0,   lit(255, 251, 253)),
+                    ColorSequenceKeypoint.new(1,   lit(246, 232, 240)),
                 })
                 rg.Rotation = 90
                 pad(f, 8)
@@ -3144,14 +3006,14 @@ local function BuildUI()
                 local btnStroke = stroke(f, PAL.accent2, 1.4)
                 local btnStrokeGrad = Instance.new("UIGradient", btnStroke)
                 btnStrokeGrad.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 220, 235)),
+                    ColorSequenceKeypoint.new(0, lit(255, 220, 235)),
                     ColorSequenceKeypoint.new(1, PAL.accent2),
                 })
                 btnStrokeGrad.Rotation = 90
                 -- 3-stop face gradient: highlight → base → shadow
                 local btnGrad = Instance.new("UIGradient", f)
                 btnGrad.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,    Color3.fromRGB(255, 205, 225)),
+                    ColorSequenceKeypoint.new(0,    lit(255, 205, 225)),
                     ColorSequenceKeypoint.new(0.5,  PAL.accent1),
                     ColorSequenceKeypoint.new(1,    PAL.accent2),
                 })
@@ -3207,11 +3069,11 @@ local function BuildUI()
                 f.BorderSizePixel = 0
                 f.ClipsDescendants = true
                 f.Parent = page
-                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, lit(226, 178, 205)}, 90)
                 local ddGrad = Instance.new("UIGradient", f)
                 ddGrad.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 251, 253)),
-                    ColorSequenceKeypoint.new(1,   Color3.fromRGB(246, 232, 240)),
+                    ColorSequenceKeypoint.new(0,   lit(255, 251, 253)),
+                    ColorSequenceKeypoint.new(1,   lit(246, 232, 240)),
                 })
                 ddGrad.Rotation = 90
                 local top = Instance.new("TextButton")
@@ -3390,11 +3252,11 @@ local function BuildUI()
                 f.BorderSizePixel = 0
                 f.ClipsDescendants = true
                 f.Parent = page
-                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, Color3.fromRGB(226, 178, 205)}, 90)
+                corner(f, 10); gradient(stroke(f, PAL.white, 1.2), {PAL.white, lit(226, 178, 205)}, 90)
                 local cpGrad = Instance.new("UIGradient", f)
                 cpGrad.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,   Color3.fromRGB(255, 251, 253)),
-                    ColorSequenceKeypoint.new(1,   Color3.fromRGB(246, 232, 240)),
+                    ColorSequenceKeypoint.new(0,   lit(255, 251, 253)),
+                    ColorSequenceKeypoint.new(1,   lit(246, 232, 240)),
                 })
                 cpGrad.Rotation = 90
                 local top = Instance.new("TextButton")
@@ -3614,16 +3476,7 @@ local function BuildUI()
         gradient(loadIcon, {PAL.header1, PAL.header2}, 45)
         stroke(loadIcon, PAL.white, 2, 0.2)
 
-        local loadIconTxt = Instance.new("TextLabel")
-        loadIconTxt.BackgroundTransparency = 1
-        loadIconTxt.Size = UDim2.new(1, 0, 1, 0)
-        loadIconTxt.Text = "♡"
-        loadIconTxt.TextColor3 = PAL.white
-        loadIconTxt.Font = FONT_BOLD; loadIconTxt.TextSize = 40
-        loadIconTxt.TextStrokeTransparency = 0.5
-        loadIconTxt.TextStrokeColor3 = PAL.text
-        loadIconTxt.ZIndex = 52
-        loadIconTxt.Parent = loadIcon
+        drawSpriteCentred(loadIcon, wanted.sprites[1], 3)
 
         local loadTitle = Instance.new("TextLabel")
         loadTitle.BackgroundTransparency = 1
@@ -3639,13 +3492,13 @@ local function BuildUI()
         loadSub.BackgroundTransparency = 1
         loadSub.Position = UDim2.new(0, 0, 0.5, 44)
         loadSub.Size = UDim2.new(1, 0, 0, 16)
-        loadSub.Text = opts.LoadingSubtitle or "setting up..."
+        loadSub.Text = wanted.loading[1]
         loadSub.Font = FONT; loadSub.TextSize = 11
         loadSub.TextColor3 = PAL.textSoft
         loadSub.ZIndex = 51
         loadSub.Parent = loadFrame
         task.spawn(function()
-            for _, line in ipairs({"untangling earbuds...", "charging hearts...", "ready ♡"}) do
+            for _, line in ipairs(wanted.loading) do
                 if not loadSub.Parent then break end
                 loadSub.Text = line
                 task.wait(0.4)
@@ -3689,26 +3542,28 @@ local function BuildUI()
             pulse:Play()
         end)
 
+        -- the app tiles pop in one after another
+        local function popInTiles()
+            for i, tb in ipairs(window._tabs) do
+                local ib, lb = tb._iconBg, tb._lbl
+                ib.Size = UDim2.new(0, 0, 0, 0)
+                ib.Position = UDim2.new(0.5, 0, 0, 32)
+                lb.TextTransparency = 1
+                task.delay(0.12 + (i - 1) * 0.06, function()
+                    TweenService:Create(ib, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                        Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2),
+                    }):Play()
+                    TW(lb, 0.35, {TextTransparency = 0}):Play()
+                end)
+            end
+        end
+
         -- Bar fill + type-safe fadeout, then destroy
         task.spawn(function()
             task.wait(0.1)
             pcall(function() TW(barFill, 1.0, {Size = UDim2.new(1, 0, 1, 0)}):Play() end)
             task.wait(1.1)
-            -- As the loading cover fades, the app tiles pop in one after another
-            for i, tb in ipairs(window._tabs) do
-                local ib, lb = tb._iconBg, tb._lbl
-                if ib and lb then
-                    ib.Size = UDim2.new(0, 0, 0, 0)
-                    ib.Position = UDim2.new(0.5, 0, 0, 32)
-                    lb.TextTransparency = 1
-                    task.delay(0.12 + (i - 1) * 0.06, function()
-                        TweenService:Create(ib, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-                            Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2),
-                        }):Play()
-                        TW(lb, 0.35, {TextTransparency = 0}):Play()
-                    end)
-                end
-            end
+            popInTiles()
             pcall(function() TW(loadFrame, 0.3, {BackgroundTransparency = 1}):Play() end)
             for _, d in ipairs(loadFrame:GetDescendants()) do
                 local goal
@@ -3727,10 +3582,164 @@ local function BuildUI()
             loadFrame:Destroy()
         end)
 
+        -- Lock screen, like a phone's: it covers the display until opts.Validate accepts a key, and
+        -- returns that key. Validate(key) returns true (accepted), false (wrong key) or nil (the key
+        -- could not be checked). opts.SavedKey, if given, is tried first without any typing.
+        function window:Lock(opts)
+            assert(type(opts) == "table" and type(opts.Validate) == "function", "Lock needs a Validate function")
+            window._locked = true
+            local lockPage = Instance.new("Frame")
+            lockPage.Size = UDim2.new(1, 0, 1, 0)
+            lockPage.BackgroundColor3 = PAL.panel
+            lockPage.BorderSizePixel = 0
+            lockPage.Active = true   -- taps must not reach the apps underneath
+            lockPage.ZIndex = 25
+            lockPage.Parent = screen
+            backdrop(lockPage)
+            -- dims the wallpaper so the white text reads on every theme
+            local scrim = Instance.new("Frame")
+            scrim.Size = UDim2.new(1, 0, 1, 0)
+            scrim.BackgroundColor3 = PAL.text
+            scrim.BackgroundTransparency = 0.5
+            scrim.BorderSizePixel = 0
+            scrim.Parent = lockPage
+
+            -- padlock: a shackle that pops up when the key is accepted
+            local SHACKLE_SHUT, SHACKLE_OPEN = UDim2.new(0.5, -7, 0, 22), UDim2.new(0.5, -7, 0, 15)
+            local shackle = Instance.new("Frame")
+            shackle.Size = UDim2.fromOffset(14, 18)
+            shackle.Position = SHACKLE_SHUT
+            shackle.BackgroundTransparency = 1
+            shackle.Parent = lockPage
+            corner(shackle, 7)
+            stroke(shackle, PAL.white, 3)
+            local padBody = Instance.new("Frame")
+            padBody.Size = UDim2.fromOffset(28, 20)
+            padBody.Position = UDim2.new(0.5, -14, 0, 34)
+            padBody.BackgroundColor3 = PAL.white
+            padBody.BorderSizePixel = 0
+            padBody.Parent = lockPage
+            corner(padBody, 6)
+
+            local function line(y, height, font, size)
+                local l = Instance.new("TextLabel")
+                l.BackgroundTransparency = 1
+                l.Position = UDim2.new(0, 0, 0, y)
+                l.Size = UDim2.new(1, 0, 0, height)
+                l.Text = ""
+                l.Font = font; l.TextSize = size
+                l.TextColor3 = PAL.white
+                l.TextStrokeColor3 = PAL.text
+                l.TextStrokeTransparency = 0.6
+                l.Parent = lockPage
+                return l
+            end
+            local timeLbl = line(60, 50, FONT_BOLD, 46)
+            local dateLbl = line(110, 16, FONT, 11)
+            local statusLbl = line(198, 16, FONT, 10)
+            statusLbl.Text = "enter your key to unlock"
+            task.spawn(function()
+                while lockPage.Visible and root.Parent do
+                    local t = os.date("*t")
+                    timeLbl.Text = string.format("%d:%02d", (t.hour + 11) % 12 + 1, t.min)
+                    dateLbl.Text = os.date("%A, %B ") .. t.day
+                    task.wait(1)
+                end
+            end)
+
+            local PILL_POS = UDim2.new(0.5, -115, 0, 152)
+            local pill = Instance.new("Frame")
+            pill.Size = UDim2.fromOffset(230, 38)
+            pill.Position = PILL_POS
+            pill.BackgroundColor3 = PAL.panel
+            pill.BorderSizePixel = 0
+            pill.Parent = lockPage
+            corner(pill, 19)
+            stroke(pill, PAL.stroke, 1.5)
+            local keyBox = Instance.new("TextBox")
+            keyBox.BackgroundTransparency = 1
+            keyBox.Position = UDim2.new(0, 16, 0, 0)
+            keyBox.Size = UDim2.new(1, -56, 1, 0)
+            keyBox.Text = ""
+            keyBox.PlaceholderText = "key"
+            keyBox.Font = FONT; keyBox.TextSize = 12
+            keyBox.TextColor3 = PAL.text
+            keyBox.PlaceholderColor3 = PAL.textSoft
+            keyBox.TextXAlignment = Enum.TextXAlignment.Left
+            keyBox.ClearTextOnFocus = false
+            keyBox.ClipsDescendants = true
+            keyBox.Parent = pill
+            local goBtn = Instance.new("TextButton")
+            goBtn.Size = UDim2.fromOffset(28, 28)
+            goBtn.Position = UDim2.new(1, -33, 0.5, -14)
+            goBtn.BackgroundColor3 = PAL.accent1
+            goBtn.BorderSizePixel = 0
+            goBtn.AutoButtonColor = false
+            goBtn.Text = "»"
+            goBtn.Font = FONT_BOLD; goBtn.TextSize = 16
+            goBtn.TextColor3 = PAL.white
+            goBtn.Parent = pill
+            corner(goBtn, 14)
+
+            local function say(message)
+                TW(statusLbl, 0.12, {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+                task.delay(0.13, function()
+                    statusLbl.Text = message
+                    TW(statusLbl, 0.2, {TextTransparency = 0, TextStrokeTransparency = 0.6}):Play()
+                end)
+            end
+            local waiting = coroutine.running()
+            local busy = false
+            local function submit(key, saved)
+                key = key:match("^%s*(.-)%s*$")
+                if busy or key == "" then return end
+                busy = true
+                keyBox.TextEditable = false
+                say("checking...")
+                local ok, verdict = pcall(opts.Validate, key)
+                if not ok then
+                    warn("[Sayhoot] key check: " .. tostring(verdict))
+                    verdict = nil
+                end
+                if verdict ~= true then
+                    say((verdict == nil and "couldn't check the key, try again")
+                        or (saved and "your saved key no longer works") or "wrong key, try again")
+                    keyBox.Text = ""
+                    -- the field shakes its head
+                    for i, dx in ipairs({ -9, 8, -6, 5, -3, 0 }) do
+                        task.delay((i - 1) * 0.05, function()
+                            TW(pill, 0.05, {Position = PILL_POS + UDim2.fromOffset(dx, 0)}):Play()
+                        end)
+                    end
+                    keyBox.TextEditable = true
+                    busy = false
+                    return
+                end
+                -- a saved key is accepted while the loading screen is still up; let the lock screen be seen first
+                while loadFrame.Parent do task.wait(0.1) end
+                say("unlocked ♡")
+                TW(shackle, 0.3, {Position = SHACKLE_OPEN}):Play()
+                task.wait(0.5)
+                window._locked = false
+                -- hand the key back; the script builds its apps before the next line here runs
+                task.spawn(waiting, key)
+                popInTiles()
+                local slide = TweenService:Create(lockPage, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {Position = UDim2.new(0, 0, -1, 0)})
+                slide:Play()
+                slide.Completed:Wait()
+                lockPage.Visible = false
+            end
+            keyBox.FocusLost:Connect(function(enterPressed)
+                if enterPressed then submit(keyBox.Text) end
+            end)
+            goBtn.MouseButton1Click:Connect(function() submit(keyBox.Text) end)
+            if opts.SavedKey then task.defer(submit, opts.SavedKey, true) end
+            return coroutine.yield()
+        end
+
         -- Theme switching. A colour that is exactly one of the old theme's palette or shell colours
         -- becomes the same slot of the new theme; every other colour (shading, trim) has its hue
         -- turned and saturation raised (s ^ gamma), which is reversible, so themes can be swapped freely.
-        local THEME_FOLDER, THEME_FILE = "Sayhoot", "Sayhoot/theme.txt"
         local function colorKey(c)
             return math.floor(c.R * 255 + 0.5) * 65536 + math.floor(c.G * 255 + 0.5) * 256 + math.floor(c.B * 255 + 0.5)
         end
@@ -3741,18 +3750,23 @@ local function BuildUI()
             end
             return false
         end
-        local refreshCards
-        local function applyTheme(t)
-            local turn, power = (t.hue - theme.hue) / 360, t.gamma / theme.gamma
+        -- returns a function that carries a colour from one theme to another
+        local function tinter(from, to)
+            local turn, power = (to.hue - from.hue) / 360, to.gamma / from.gamma
             local swap = {}
-            for slot, c in pairs(theme.pal) do swap[colorKey(c)] = t.pal[slot] end
-            for i, c in ipairs(theme.pod) do swap[colorKey(c)] = t.pod[i] end
-            local function tint(c)
+            for slot, c in pairs(from.pal) do swap[colorKey(c)] = to.pal[slot] end
+            for i, c in ipairs(from.pod) do swap[colorKey(c)] = to.pod[i] end
+            return function(c)
                 local exact = swap[colorKey(c)]
                 if exact then return exact end
                 local h, s, v = c:ToHSV()
                 return Color3.fromHSV((h + turn) % 1, s ^ power, v)
             end
+        end
+        local refreshCards
+        local function applyTheme(t)
+            local tint = tinter(theme, t)
+            fromPink = tinter(THEMES[1], t)
             theme = t
             for slot, c in pairs(t.pal) do PAL[slot] = c end
             for _, d in ipairs(root:GetDescendants()) do
@@ -3830,17 +3844,7 @@ local function BuildUI()
             plate.BorderSizePixel = 0
             plate.Parent = card
             corner(plate, 12)
-            -- centre on the drawn pixels: the art does not sit in the middle of its 16x16 grid
-            local SPRITE_PX = 3
-            local left, right, top, bottom = math.huge, 0, math.huge, 0
-            for r, row in ipairs(t.sprites[1]) do
-                local first, last = row:find("[^.]"), row:match(".*()[^.]")
-                if first then
-                    left, right, top, bottom = math.min(left, first), math.max(right, last), math.min(top, r), r
-                end
-            end
-            drawSprite(plate, t.sprites[1], UDim2.new(0.5, -math.floor((left - 1 + right) * SPRITE_PX / 2 + 0.5),
-                0.5, -math.floor((top - 1 + bottom) * SPRITE_PX / 2 + 0.5)), SPRITE_PX)
+            drawSpriteCentred(plate, t.sprites[1], 3)
             local function line(text, y, font, size)
                 local l = Instance.new("TextLabel")
                 l.BackgroundTransparency = 1
@@ -4142,17 +4146,30 @@ local function BuildUI()
             navTo(musicTab._pageFrame, "open", heroIcon.AbsolutePosition - screen.AbsolutePosition)
         end)
 
-        -- The UI is built in Pink; White is the default, and a saved choice replaces it. The theme goes
-        -- on just before the loading cover lifts, once the script's apps exist.
-        local wanted = THEMES[#THEMES]
-        assert(wanted.name == "White", "the default theme must be last in THEMES")
-        if isfile(THEME_FILE) then
-            local saved = readfile(THEME_FILE)
-            for _, t in ipairs(THEMES) do
-                if t.name == saved then wanted = t end
+        if wanted ~= theme then applyTheme(wanted) end
+
+        -- Key system: when KEY_URL is set, the lock screen holds the display until the player enters a key
+        -- from that list (one key per line). The accepted key is saved, so later runs unlock by themselves.
+        local KEY_FILE = THEME_FOLDER .. "/key.txt"
+        local function keyListed(list, key)
+            for listed in list:gmatch("[^\r\n]+") do
+                if listed:match("^%s*(.-)%s*$") == key then return true end
             end
+            return false
         end
-        if wanted ~= theme then task.delay(1.1, applyTheme, wanted) end
+        if KEY_URL ~= "" then
+            -- CreateWindow waits here, so the script only gets its window once the iPod is unlocked
+            local key = window:Lock({
+                Validate = function(key)
+                    local res = request({ Url = KEY_URL, Method = "GET" })
+                    if res.StatusCode ~= 200 then return nil end
+                    return keyListed(res.Body, key)
+                end,
+                SavedKey = isfile(KEY_FILE) and readfile(KEY_FILE) or nil,
+            })
+            if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+            writefile(KEY_FILE, key)
+        end
 
         return window
     end
