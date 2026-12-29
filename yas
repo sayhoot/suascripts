@@ -1,4 +1,4 @@
--- Sayhoot Phone UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
+-- Sua Script Remastered UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
 -- Key system: a raw link to the list of valid keys, one per line. Leave it empty for no lock screen.
@@ -269,7 +269,7 @@ local function BuildUI()
             band.Parent = main
         end
         -- engraved lettering under the display corners: dark letters with a light edge below
-        for _, mark in ipairs({ {"sayhoot", 22, Enum.TextXAlignment.Left}, {"8GB", -102, Enum.TextXAlignment.Right} }) do
+        for _, mark in ipairs({ {"sua", 22, Enum.TextXAlignment.Left}, {"8GB", -102, Enum.TextXAlignment.Right} }) do
             for _, layer in ipairs({ {1, PAL.white, 0.4}, {0, Color3.fromRGB(176, 110, 150), 0} }) do
                 local t = Instance.new("TextLabel")
                 t.BackgroundTransparency = 1
@@ -365,7 +365,7 @@ local function BuildUI()
         titleLbl.BackgroundTransparency = 1
         titleLbl.Size = UDim2.new(1, -60, 1, 0)
         titleLbl.Position = UDim2.new(0, 30, 0, 0)
-        titleLbl.Text = opts.Name or "sayhoot"
+        titleLbl.Text = opts.Name or "sua"
         titleLbl.Font = FONT_BOLD; titleLbl.TextSize = 12
         titleLbl.TextColor3 = PAL.white
         titleLbl.TextStrokeTransparency = 0.5
@@ -3485,7 +3485,7 @@ local function BuildUI()
         loadTitle.BackgroundTransparency = 1
         loadTitle.Position = UDim2.new(0, 0, 0.5, 20)
         loadTitle.Size = UDim2.new(1, 0, 0, 22)
-        loadTitle.Text = opts.LoadingTitle or "sayhoot"
+        loadTitle.Text = opts.LoadingTitle or "sua"
         loadTitle.Font = FONT_BOLD; loadTitle.TextSize = 17
         loadTitle.TextColor3 = PAL.accent2
         loadTitle.ZIndex = 51
@@ -3721,7 +3721,7 @@ local function BuildUI()
                 say("checking...")
                 local ok, verdict = pcall(opts.Validate, key)
                 if not ok then
-                    warn("[Sayhoot] key check: " .. tostring(verdict))
+                    warn("[Sua] key check: " .. tostring(verdict))
                     verdict = nil
                 end
                 if verdict ~= true then
@@ -4101,7 +4101,7 @@ local function BuildUI()
                 setCover(nil)
                 if art then
                     local ok, err = pcall(loadCover, art.url)
-                    if not ok then warn("[Sayhoot] album art: " .. tostring(err)) end
+                    if not ok then warn("[Sua] album art: " .. tostring(err)) end
                 end
             end
             -- check again right after the song should end, so the next one shows up promptly
