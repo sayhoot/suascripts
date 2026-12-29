@@ -372,12 +372,20 @@ local function BuildUI()
         })
         shadowGrad.Rotation = 90
 
+        -- everything that sits behind the shell (clear case, charm chains) lives in one frame that
+        -- follows main; keeping it out of main also keeps it off the surface that starts a drag
+        local behind = Instance.new("Frame")
+        behind.Size = UDim2.new(0, 360, 0, 500)
+        behind.BackgroundTransparency = 1
+        behind.ZIndex = 1
+        behind.Parent = root
+
         local main = Instance.new("Frame")
         main.Size = UDim2.new(0, 360, 0, 500)
         main.Position = UDim2.new(0.5, -180, 0.5, -250)
         main.BackgroundColor3 = POD_PINK
         main.BorderSizePixel = 0
-        main.ZIndex = 1
+        main.ZIndex = 2
         main.Parent = root
         corner(main, 32)
         -- rim: light on the top edge, dark on the bottom edge, like a rounded metal shell
@@ -469,6 +477,8 @@ local function BuildUI()
         -- Sync shadow to main every frame (position, size, visibility)
         track(RunServiceUI.RenderStepped:Connect(function()
             shadow.Visible = main.Visible
+            behind.Visible = main.Visible
+            behind.Position = main.Position
             shadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 8, main.Position.Y.Scale, main.Position.Y.Offset + 4)
             shadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 16, main.Size.Y.Scale, main.Size.Y.Offset + 16)
         end))
@@ -1451,8 +1461,10 @@ local function BuildUI()
                         "..kwwwkwwkwwwk..",
                         "...kwwwwwwwwk...",
                         "....kkkkkkkk....",
+                        "................",
                     },
                     { -- heart
+                        "................",
                         "...kkk...kkk....",
                         "..kqqqk.kqqqk...",
                         ".kqpppqkqpppqk..",
@@ -1466,6 +1478,8 @@ local function BuildUI()
                         ".....kqpqk......",
                         "......kqk.......",
                         ".......k........",
+                        "................",
+                        "................",
                     },
                 },
             },
@@ -1531,6 +1545,7 @@ local function BuildUI()
                         "...ksksssksSk...",
                         "...kssssssSSk...",
                         "....kkkkkkkk....",
+                        "................",
                     },
                 },
             },
@@ -1578,8 +1593,10 @@ local function BuildUI()
                         "...o........o...",
                         "..o....oo....o..",
                         ".......oo.......",
+                        "................",
                     },
                     { -- orange
+                        "................",
                         "........kk......",
                         ".......kGgk.....",
                         "......kkGggk....",
@@ -1594,6 +1611,7 @@ local function BuildUI()
                         "..koooooooOOOk..",
                         "...kkoooOOOkk...",
                         ".....kkkkkk.....",
+                        "................",
                     },
                 },
             },
@@ -1626,6 +1644,7 @@ local function BuildUI()
                 },
                 sprites = {
                     { -- lemon
+                        "................",
                         "..........kk....",
                         ".........kggk...",
                         "....kkkkkkgGk...",
@@ -1639,8 +1658,12 @@ local function BuildUI()
                         "..kyyyyyyyyyYYk.",
                         "...kkyyyyYYYkk..",
                         ".....kkkkkkk....",
+                        "................",
+                        "................",
                     },
                     { -- monkey
+                        "................",
+                        "................",
                         "....kkkkkkkk....",
                         "...knnnnnnnnk...",
                         ".kkknnnnnnnnkkk.",
@@ -1653,8 +1676,11 @@ local function BuildUI()
                         "...kNNkNNkNNk...",
                         "....kNNkkNNk....",
                         ".....kkkkkk.....",
+                        "................",
+                        "................",
                     },
                     { -- banana
+                        "................",
                         "............kk..",
                         "...........kmk..",
                         "..........kyyk..",
@@ -1668,6 +1694,8 @@ local function BuildUI()
                         "..kyyyyyyYYk....",
                         "...kkyyYYkk.....",
                         ".....kkkk.......",
+                        "................",
+                        "................",
                     },
                 },
             },
@@ -1700,6 +1728,7 @@ local function BuildUI()
                 },
                 sprites = {
                     { -- bolt
+                        "................",
                         ".........KKKKK..",
                         "........KllllK..",
                         ".......KllllK...",
@@ -1714,8 +1743,10 @@ local function BuildUI()
                         "....KlLLK.......",
                         "....KLLK........",
                         "....KKK.........",
+                        "................",
                     },
                     { -- spark
+                        "................",
                         ".......KK.......",
                         "......KllK......",
                         "......KllK......",
@@ -1730,6 +1761,7 @@ local function BuildUI()
                         "......KlLK......",
                         "......KlLK......",
                         ".......KK.......",
+                        "................",
                     },
                 },
             },
@@ -1762,6 +1794,9 @@ local function BuildUI()
                 },
                 sprites = {
                     { -- fish
+                        "................",
+                        "................",
+                        "................",
                         "......kkkkk.....",
                         "....kkbbbbbkk...",
                         "kk.kbccbbbbbbk..",
@@ -1772,8 +1807,12 @@ local function BuildUI()
                         "kk.kbbbbbbbbk...",
                         "....kkBBBBkk....",
                         "......kkkk......",
+                        "................",
+                        "................",
+                        "................",
                     },
                     { -- starfish
+                        "................",
                         ".......kk.......",
                         "......kook......",
                         "......kouk......",
@@ -1787,6 +1826,8 @@ local function BuildUI()
                         "..koooOkkoooOk..",
                         "..kooOk..kooOk..",
                         "..kkkk....kkkk..",
+                        "................",
+                        "................",
                     },
                 },
             },
@@ -1819,6 +1860,7 @@ local function BuildUI()
                 },
                 sprites = {
                     { -- grapes
+                        "................",
                         ".........kk.....",
                         "........kgGk....",
                         ".......kkmkk....",
@@ -1833,8 +1875,10 @@ local function BuildUI()
                         ".....kvvvVVk....",
                         "......kvVVk.....",
                         ".......kkk......",
+                        "................",
                     },
                     { -- skull
+                        "................",
                         "..kkk......kkk..",
                         ".kqppk.kk.kppqk.",
                         ".kqpppkqqkpppqk.",
@@ -1849,6 +1893,7 @@ local function BuildUI()
                         "...kekekekeEk...",
                         "...keeeeeeEEk...",
                         "....kkkkkkkk....",
+                        "................",
                     },
                 },
             },
@@ -1896,8 +1941,10 @@ local function BuildUI()
                         "..kwwwEEEEwwwk..",
                         "..kwwwwwwwwwek..",
                         "...kkkkkkkkkk...",
+                        "................",
                     },
                     { -- note
+                        "................",
                         ".....kkkkkkkkkk.",
                         ".....kbbbbbbbbk.",
                         ".....kbkkkkkkbk.",
@@ -1911,6 +1958,8 @@ local function BuildUI()
                         "kbbbbbbkbbbbbbk.",
                         ".kbbbbk.kbbbbk..",
                         "..kkkk...kkkk...",
+                        "................",
+                        "................",
                     },
                 },
             },
@@ -1983,43 +2032,80 @@ local function BuildUI()
         -- the mascot wears the theme's first sprite like a hair clip
         addSpot(heroIcon, 1, UDim2.new(1, -11, 0, -6), 1)
 
-        -- Clear case: a translucent lip around the shell with a crisp outer edge. It stays clear in every theme.
-        local CASE_LIP = 6
-        local lip = Instance.new("Frame")
-        lip.Size = UDim2.new(1, 0, 1, 0)
-        lip.BackgroundTransparency = 1
-        lip.ZIndex = 0
-        lip:SetAttribute("NoTheme", true)
-        lip.Parent = main
-        corner(lip, 32)
-        stroke(lip, PAL.white, CASE_LIP, 0.62)
-        local caseEdge = Instance.new("Frame")
-        caseEdge.Position = UDim2.new(0, -CASE_LIP, 0, -CASE_LIP)
-        caseEdge.Size = UDim2.new(1, CASE_LIP * 2, 1, CASE_LIP * 2)
-        caseEdge.BackgroundTransparency = 1
-        caseEdge.ZIndex = 0
-        caseEdge:SetAttribute("NoTheme", true)
-        caseEdge.Parent = main
-        corner(caseEdge, 32 + CASE_LIP)
-        gradient(stroke(caseEdge, PAL.white, 1.5, 0.1), {PAL.white, Color3.fromRGB(176, 184, 206)}, 90)
-        -- light catching the plastic: x, y, width, height (negative x / y count from the right / bottom edge)
-        for _, glint in ipairs({ {34, -5, 70, 2}, {-5, 34, 2, 46}, {-110, 3, 60, 2}, {3, -90, 2, 40} }) do
-            local g = Instance.new("Frame")
-            g.Position = UDim2.new(glint[1] < -5 and 1 or 0, glint[1], glint[2] < -5 and 1 or 0, glint[2])
-            g.Size = UDim2.new(0, glint[3], 0, glint[4])
-            g.BackgroundColor3 = PAL.white
-            g.BackgroundTransparency = 0.15
-            g.BorderSizePixel = 0
-            g:SetAttribute("NoTheme", true)
-            g.Parent = main
-            corner(g, 1)
+        -- Clear case, drawn behind the shell so only the part that wraps round its edge shows.
+        -- It stays clear in every theme.
+        local CASE_LIP, SHELL_RADIUS = 8, 32
+        local CASE_DARK = Color3.fromRGB(40, 44, 60)
+        -- a rounded outline `outset` pixels outside the shell's edge
+        local function caseRing(outset, thickness, color, transparency)
+            local f = Instance.new("Frame")
+            f.Position = UDim2.new(0, -outset, 0, -outset)
+            f.Size = UDim2.new(1, outset * 2, 1, outset * 2)
+            f.BackgroundTransparency = 1
+            f.ZIndex = 1
+            f:SetAttribute("NoTheme", true)
+            f.Parent = behind
+            corner(f, SHELL_RADIUS + outset)
+            return stroke(f, color, thickness, transparency)
         end
+        -- shows a stroke only along part of its outline
+        local function fadeStroke(edge, keypoints, rotation)
+            local g = Instance.new("UIGradient", edge)
+            g.Transparency = NumberSequence.new(keypoints)
+            g.Rotation = rotation
+        end
+        local NSK = NumberSequenceKeypoint.new
+        -- the plastic itself, its crisp outer edge, and the seam where it meets the shell
+        caseRing(0, CASE_LIP, PAL.white, 0.62)
+        gradient(caseRing(CASE_LIP, 1.5, PAL.white, 0.05), {PAL.white, Color3.fromRGB(170, 178, 204)}, 90)
+        caseRing(0, 1, Color3.fromRGB(120, 128, 156), 0.55)
+        -- bevel: a highlight along the top-left of the lip and a shade along the bottom-right give it thickness
+        fadeStroke(caseRing(CASE_LIP / 2 - 1, 2, PAL.white, 0), { NSK(0, 0.05), NSK(0.4, 1), NSK(1, 1) }, 50)
+        fadeStroke(caseRing(CASE_LIP / 2 - 1, 2, Color3.fromRGB(96, 104, 136), 0), { NSK(0, 1), NSK(0.6, 1), NSK(1, 0.5) }, 50)
+        -- reinforced corner bumpers: a thicker band that only shows at the corners
+        for _, rotation in ipairs({ 45, 135 }) do
+            fadeStroke(caseRing(CASE_LIP - 1, 4, PAL.white, 0),
+                { NSK(0, 0.3), NSK(0.16, 0.3), NSK(0.17, 1), NSK(0.83, 1), NSK(0.84, 0.3), NSK(1, 0.3) }, rotation)
+        end
+        local function casePiece(pos, size, color, transparency, radius)
+            local f = Instance.new("Frame")
+            f.Position = pos
+            f.Size = size
+            f.BackgroundColor3 = color
+            f.BackgroundTransparency = transparency
+            f.BorderSizePixel = 0
+            f.ZIndex = 2
+            f:SetAttribute("NoTheme", true)
+            f.Parent = behind
+            corner(f, radius)
+            return f
+        end
+        -- openings for the side buttons, the power button and the port
+        for _, slot in ipairs({
+            { UDim2.new(0, -CASE_LIP, 0, 46), UDim2.new(0, CASE_LIP, 0, 118) },
+            { UDim2.new(1, -114, 0, -CASE_LIP), UDim2.new(0, 58, 0, CASE_LIP) },
+            { UDim2.new(0.5, -68, 1, 0), UDim2.new(0, 136, 0, CASE_LIP) },
+        }) do
+            stroke(casePiece(slot[1], slot[2], CASE_DARK, 0.78, 3), PAL.white, 1, 0.35)
+        end
+        -- light catching the plastic
+        for _, glint in ipairs({
+            { UDim2.new(0, 40, 0, -6), UDim2.new(0, 70, 0, 2) }, { UDim2.new(0, -6, 0, 180), UDim2.new(0, 2, 0, 60) },
+            { UDim2.new(1, 4, 1, -130), UDim2.new(0, 2, 0, 50) }, { UDim2.new(1, -150, 1, 4), UDim2.new(0, 70, 0, 2) },
+        }) do
+            casePiece(glint[1], glint[2], PAL.white, 0.1, 1)
+        end
+        -- two strap holes in the lip, where the charm strap is tied on
+        local LOOP_Y = 64
+        casePiece(UDim2.new(1, 2, 0, LOOP_Y - 9), UDim2.new(0, 4, 0, 5), CASE_DARK, 0.45, 2)
+        casePiece(UDim2.new(1, 2, 0, LOOP_Y + 4), UDim2.new(0, 4, 0, 5), CASE_DARK, 0.45, 2)
 
-        -- Charms: a strap is tied through an eyelet low on the case's right side and holds a split ring;
-        -- two silver chains of different lengths hang from the ring, each ending in an acrylic tag.
+        -- Charms: a strap tied through the case holds a clasp and a split ring; two chains with acrylic
+        -- tags and a short strand of beads hang from the ring. They sit under the case and shell.
+        local METAL_MID = Color3.fromRGB(176, 180, 196)
         local METAL = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 250, 255)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(176, 180, 196)),
+            ColorSequenceKeypoint.new(0.5, METAL_MID),
             ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 124, 142)),
         })
         -- a hollow metal ring or link, placed relative to its parent's centre; the metal stays silver in every theme
@@ -2027,6 +2113,7 @@ local function BuildUI()
             local ring = Instance.new("Frame")
             ring.Position = UDim2.new(0.5, x - w / 2, 0.5, y)
             ring.Size = UDim2.new(0, w, 0, h)
+            ring.BackgroundColor3 = METAL_MID
             ring.BackgroundTransparency = 1
             ring:SetAttribute("NoTheme", true)
             ring.Parent = parent
@@ -2035,70 +2122,86 @@ local function BuildUI()
             gradient(edge, METAL, 60)
             return ring
         end
-        local EYELET_Y = 404
         -- GUI rotation pivots on the centre, so everything that swings is a frame centred on its pivot
         -- with its contents in the lower half
-        local cluster = Instance.new("Frame")
-        cluster.AnchorPoint = Vector2.new(0.5, 0.5)
-        cluster.Position = UDim2.new(1, CASE_LIP / 2, 0, EYELET_Y)
-        cluster.Size = UDim2.new(0, 200, 0, 400)
-        cluster.BackgroundTransparency = 1
-        cluster.Rotation = -11
-        cluster.ZIndex = 3
-        cluster.Parent = main
-        metalRing(cluster, 0, -6, 12, 12, 2.5)
-        local strap = Instance.new("Frame")
-        strap.Size = UDim2.new(0, 4, 0, 16)
-        strap.Position = UDim2.new(0.5, -2, 0.5, -1)
-        strap.BackgroundColor3 = PAL.accent2
-        strap.BorderSizePixel = 0
-        strap.Parent = cluster
-        corner(strap, 2)
-        stroke(strap, PAL.text, 1, 0.6)
-        local HUB_Y = 21
-        metalRing(cluster, 0, HUB_Y - 8, 16, 16, 2.5)
-        local CHARM_PX, TAG, LINK = 3, 58, 7
-        local function charm(which, links, restDeg, swingDeg, period)
-            local length = links * LINK
-            local arm = Instance.new("Frame")
-            arm.AnchorPoint = Vector2.new(0.5, 0.5)
-            arm.Position = UDim2.new(0.5, 0, 0.5, HUB_Y)
-            arm.Size = UDim2.new(0, TAG + 8, 0, (length + 16 + TAG + 8) * 2)
-            arm.BackgroundTransparency = 1
-            arm.Rotation = restDeg - swingDeg
-            arm.Parent = cluster
-            -- chain: oval links seen face-on alternate with links seen edge-on, each hooked into the last
+        local function pivotFrame(parent, y, width, reach, degrees)
+            local f = Instance.new("Frame")
+            f.AnchorPoint = Vector2.new(0.5, 0.5)
+            f.Position = UDim2.new(parent == behind and 1 or 0.5, parent == behind and CASE_LIP / 2 or 0, parent == behind and 0 or 0.5, y)
+            f.Size = UDim2.new(0, width, 0, reach * 2)
+            f.BackgroundTransparency = 1
+            f.Rotation = degrees
+            f.Parent = parent
+            return f
+        end
+        local function sway(f, toDegrees, period)
+            TweenService:Create(f, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = toDegrees}):Play()
+        end
+        -- the strap leaves the case pointing down and out, so the bundle hangs clear of the iPod's side
+        local cluster = pivotFrame(behind, LOOP_Y, 20, 260, -50)
+        cluster.ZIndex = 0
+        local function cord(y, w, h)
+            local c = Instance.new("Frame")
+            c.Size = UDim2.new(0, w, 0, h)
+            c.Position = UDim2.new(0.5, -w / 2, 0.5, y)
+            c.BackgroundColor3 = PAL.accent2
+            c.BorderSizePixel = 0
+            c.Parent = cluster
+            corner(c, 3)
+            stroke(c, PAL.text, 1, 0.6)
+        end
+        cord(-3, 4, 24)
+        cord(3, 9, 6)
+        -- lobster clasp, then the split ring everything hangs from
+        metalRing(cluster, 0, 18, 9, 15, 1.5).BackgroundTransparency = 0
+        metalRing(cluster, 0, 30, 16, 16, 2.5)
+        local HUB_Y = 38
+        local LINK = 7
+        local function chain(arm, links)
+            -- oval links seen face-on alternate with links seen edge-on, each hooked into the last
             for i = 0, links - 1 do
                 if i % 2 == 0 then
                     metalRing(arm, 0, i * LINK + 4, 7, LINK + 3, 1.5)
                 else
-                    local edgeOn = metalRing(arm, 0, i * LINK + 4, 2, LINK + 3, 1)
-                    edgeOn.BackgroundTransparency = 0
-                    edgeOn.BackgroundColor3 = Color3.fromRGB(176, 180, 196)
+                    metalRing(arm, 0, i * LINK + 4, 2, LINK + 3, 1).BackgroundTransparency = 0
                 end
             end
-            metalRing(arm, 0, length + 4, 11, 11, 2)
-            -- the tag casts a soft shadow, so it reads as lying on top of what is behind it
+        end
+        local CHARM_PX, TAG = 3, 58
+        local function charm(which, links, restDeg, swingDeg, period)
+            local length = links * LINK
+            local arm = pivotFrame(cluster, HUB_Y, TAG + 8, length + 16 + TAG + 8, restDeg - swingDeg)
+            chain(arm, links)
+            local tagTop = length + 14
+            -- the tag casts a soft shadow, so it reads as a solid object
             local tagShadow = Instance.new("Frame")
             tagShadow.Size = UDim2.new(0, TAG, 0, TAG)
-            tagShadow.Position = UDim2.new(0, 7, 0.5, length + 16)
+            tagShadow.Position = UDim2.new(0, 7, 0.5, tagTop + 4)
             tagShadow.BackgroundColor3 = Color3.new(0, 0, 0)
             tagShadow.BackgroundTransparency = 0.82
             tagShadow.BorderSizePixel = 0
             tagShadow.Parent = arm
             corner(tagShadow, 16)
-            -- acrylic tag: clear plate with a bright edge and a gloss streak
+            -- acrylic tag: clear plate, bright edge, printed inner border, gloss streak and a sparkle
             local tag = Instance.new("Frame")
             tag.Size = UDim2.new(0, TAG, 0, TAG)
-            tag.Position = UDim2.new(0, 4, 0.5, length + 12)
+            tag.Position = UDim2.new(0, 4, 0.5, tagTop)
             tag.BackgroundColor3 = PAL.white
-            tag.BackgroundTransparency = 0.12
+            tag.BackgroundTransparency = 0.1
             tag.BorderSizePixel = 0
             tag.Parent = arm
             corner(tag, 16)
-            local tagEdge = stroke(tag, PAL.white, 2)
-            gradient(tagEdge, {PAL.white, PAL.accent1}, 90)
-            addSpot(tag, which, UDim2.fromOffset((TAG - 16 * CHARM_PX) / 2, (TAG - 16 * CHARM_PX) / 2 + 2), CHARM_PX, true)
+            gradient(stroke(tag, PAL.white, 2), {PAL.white, PAL.accent1}, 90)
+            local printed = Instance.new("Frame")
+            printed.Size = UDim2.new(1, -8, 1, -8)
+            printed.Position = UDim2.new(0, 4, 0, 4)
+            printed.BackgroundColor3 = PAL.soft
+            printed.BackgroundTransparency = 0.5
+            printed.BorderSizePixel = 0
+            printed.Parent = tag
+            corner(printed, 12)
+            stroke(printed, PAL.accent1, 1.5, 0.35)
+            addSpot(tag, which, UDim2.fromOffset((TAG - 16 * CHARM_PX) / 2, (TAG - 16 * CHARM_PX) / 2), CHARM_PX, true)
             local streak = Instance.new("Frame")
             streak.Size = UDim2.new(1, -12, 0.4, 0)
             streak.Position = UDim2.new(0, 6, 0, 4)
@@ -2110,13 +2213,52 @@ local function BuildUI()
             local streakGrad = Instance.new("UIGradient", streak)
             streakGrad.Transparency = NumberSequence.new(0.55, 1)
             streakGrad.Rotation = 90
-            TweenService:Create(arm, TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = restDeg + swingDeg}):Play()
+            for _, bar in ipairs({ {8, 2}, {2, 8} }) do
+                local s = Instance.new("Frame")
+                s.Size = UDim2.new(0, bar[1], 0, bar[2])
+                s.Position = UDim2.new(1, -11 - bar[1] / 2, 0, 11 - bar[2] / 2)
+                s.BackgroundColor3 = PAL.white
+                s.BorderSizePixel = 0
+                s.ZIndex = 3
+                s.Parent = tag
+                corner(s, 1)
+            end
+            -- metal grommet in the tag, with the chain's jump ring hooked through it
+            metalRing(arm, 0, tagTop + 2, 9, 9, 2)
+            metalRing(arm, 0, length + 5, 11, 11, 2)
+            sway(arm, restDeg + swingDeg, period)
         end
-        -- the long chain goes on first so the short one's tag overlaps it
-        charm(2, 8, 10, 2.5, 2.9)
-        charm(1, 3, -15, 3, 2.3)
-        -- the whole bundle sways from the eyelet
-        TweenService:Create(cluster, TweenInfo.new(3.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = -5}):Play()
+        -- angles are relative to the strap; the long chain goes on first so the short tag overlaps it
+        charm(2, 10, 44, 2, 2.9)
+        do
+            -- bead strand: two links, three beads in the theme's accents, a metal end cap
+            local strand = pivotFrame(cluster, HUB_Y, 16, 60, 11)
+            chain(strand, 2)
+            local y = 2 * LINK + 5
+            for _, bead in ipairs({ {10, PAL.accent1}, {8, PAL.accent3}, {6, PAL.accent2} }) do
+                local d = bead[1]
+                local b = Instance.new("Frame")
+                b.Size = UDim2.new(0, d, 0, d)
+                b.Position = UDim2.new(0.5, -d / 2, 0.5, y)
+                b.BackgroundColor3 = bead[2]
+                b.BorderSizePixel = 0
+                b.Parent = strand
+                corner(b, 999)
+                stroke(b, PAL.white, 1, 0.4)
+                local shine = Instance.new("Frame")
+                shine.Size = UDim2.new(0, 2, 0, 2)
+                shine.Position = UDim2.new(0.25, 0, 0.2, 0)
+                shine.BackgroundColor3 = PAL.white
+                shine.BorderSizePixel = 0
+                shine.Parent = b
+                y = y + d + 1
+            end
+            metalRing(strand, 0, y, 4, 4, 1).BackgroundTransparency = 0
+            sway(strand, 17, 2.1)
+        end
+        charm(1, 3, 30, 3, 2.3)
+        -- the whole bundle sways from the strap
+        sway(cluster, -45, 3.6)
 
         local userTabs = 0
         function window:CreateTab(name, _icon)
