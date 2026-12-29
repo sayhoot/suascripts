@@ -1,8 +1,8 @@
 -- Sayhoot Phone UI library. Load with: loadstring(game:HttpGet(RAW_URL))()
 local LocalPlayer = game:GetService("Players").LocalPlayer
 
--- Spotify sync: the client ID of your app at developer.spotify.com/dashboard, and the redirect URI
--- registered on that app. Nothing has to be listening on the redirect address.
+-- Spotify sync. Players set it up in the Music app. A client ID written here is used by players who
+-- have not entered their own; the redirect address must be registered on the Spotify app as it is here.
 local SPOTIFY_CLIENT_ID = ""
 local SPOTIFY_REDIRECT_URI = "http://127.0.0.1:8888/callback"
 
@@ -3893,7 +3893,11 @@ local function BuildUI()
         -- Spotify sync. Linking uses Spotify's login with PKCE, which needs no secret and no server: the
         -- player opens a login link, approves, and pastes back the address their browser lands on.
         local SPOTIFY_FILE = THEME_FOLDER .. "/spotify.txt"
-        local session = { refresh = isfile(SPOTIFY_FILE) and readfile(SPOTIFY_FILE) or nil, access = nil, expires = 0 }
+        local CLIENT_FILE = THEME_FOLDER .. "/spotify_client.txt"
+        local session = {
+            clientId = isfile(CLIENT_FILE) and readfile(CLIENT_FILE) or SPOTIFY_CLIENT_ID,
+            refresh = isfile(SPOTIFY_FILE) and readfile(SPOTIFY_FILE) or nil, access = nil, expires = 0,
+        }
 
         -- SHA-256 of a string, as 32 raw bytes (the login link carries a hash of a one-time secret)
         local function sha256(msg)
@@ -3948,7 +3952,7 @@ local function BuildUI()
         end
         -- asks Spotify for an access token and returns the HTTP status; a new refresh token is saved
         local function fetchToken(fields)
-            fields.client_id = SPOTIFY_CLIENT_ID
+            fields.client_id = session.clientId
             local res = request({
                 Url = "https://accounts.spotify.com/api/token", Method = "POST",
                 Headers = { ["Content-Type"] = "application/x-www-form-urlencoded" }, Body = form(fields),
@@ -3968,13 +3972,22 @@ local function BuildUI()
             if isfile(SPOTIFY_FILE) then delfile(SPOTIFY_FILE) end
             setCover(nil)
         end
+        -- a login belongs to the app it was made with, so a different client ID drops the saved login
+        local function setClientId(id)
+            id = id:match("^%s*(.-)%s*$")
+            if id == session.clientId then return end
+            unlink()
+            session.clientId, session.verifier = id, nil
+            if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+            writefile(CLIENT_FILE, id)
+        end
         local function copyLoginLink()
             if not request then error("this executor has no request(), so Spotify can't sync", 0) end
-            if SPOTIFY_CLIENT_ID == "" then error("no Spotify client ID is set at the top of the script", 0) end
+            if session.clientId == "" then error("enter your Spotify client ID first", 0) end
             assert(base64url(sha256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")) == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "SHA-256 self-check failed")
             session.verifier = HttpService:GenerateGUID(false) .. HttpService:GenerateGUID(false)
             setclipboard("https://accounts.spotify.com/authorize?" .. form({
-                client_id = SPOTIFY_CLIENT_ID, response_type = "code", redirect_uri = SPOTIFY_REDIRECT_URI,
+                client_id = session.clientId, response_type = "code", redirect_uri = SPOTIFY_REDIRECT_URI,
                 code_challenge_method = "S256", code_challenge = base64url(sha256(session.verifier)),
                 scope = "user-read-currently-playing",
             }))
@@ -4067,13 +4080,25 @@ local function BuildUI()
             end
         end
         local musicTab = window:CreateTab("Music")
+        local function copied(text, message)
+            setclipboard(text)
+            lib:Notify({ Title = "Spotify", Content = message, Duration = 5 })
+        end
+        musicTab:CreateSection("set up once")
+        musicTab:CreateButton({ Name = "1. Copy dashboard link", Callback = reporting(function()
+            copied("https://developer.spotify.com/dashboard", "Copied. Open it in your browser and create an app.")
+        end) })
+        musicTab:CreateButton({ Name = "2. Copy redirect address", Callback = reporting(function()
+            copied(SPOTIFY_REDIRECT_URI, "Copied. Add it to your app as a redirect URI.")
+        end) })
+        musicTab:CreateInput({ Name = "3. Client ID", PlaceholderText = "from your app's page", CurrentValue = session.clientId, Callback = reporting(setClientId) })
         musicTab:CreateSection("link spotify")
-        musicTab:CreateButton({ Name = "1. Copy login link", Callback = reporting(function()
+        musicTab:CreateButton({ Name = "4. Copy login link", Callback = reporting(function()
             copyLoginLink()
             lib:Notify({ Title = "Spotify", Content = "Link copied. Open it in your browser and approve.", Duration = 5 })
         end) })
         local addressBox
-        addressBox = musicTab:CreateInput({ Name = "2. Paste the address", PlaceholderText = "address you land on", Callback = reporting(function(address)
+        addressBox = musicTab:CreateInput({ Name = "5. Paste the address", PlaceholderText = "address you land on", Callback = reporting(function(address)
             if address == "" then return end
             finishLogin(address)
             addressBox:Set("")
