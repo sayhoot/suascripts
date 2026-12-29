@@ -4873,7 +4873,7 @@ Rayfield = BuildUI()
 
 -- CreateWindow shows the lock screen and returns once a listed key has been entered
 Window = Rayfield:CreateWindow({
-    Name = "Sayhoot Flamelock v4",
+    Name = "Sayhoot Flamelock",
     LoadingTitle = "Sayhoot Flamelock",
     LoadingSubtitle = "by sayhoot",
     ConfigurationSaving = { Enabled = true, FileName = "sayhootflame" }
