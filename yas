@@ -876,6 +876,28 @@ local function BuildUI()
         notifyHost.Size = UDim2.new(1, -40, 0, DISPLAY_BOTTOM - DISPLAY_TOP - 12)
         notifyHost.Position = UDim2.new(0, 20, 0, DISPLAY_TOP + 6)
         notifyHost.Parent = main
+        -- Corner mask. Clipping is rectangular, so whatever fills the display pokes out past its rounded
+        -- corners. A stroke drawn round a display-sized rounded frame lies outside the display's rectangle
+        -- everywhere except in those corner gaps, so clipping it to the rectangle leaves only the gaps
+        -- filled: first in the bezel's colours, then the display's own border on top.
+        -- 7 px is enough: the square corner sits 14 * (sqrt(2) - 1) = 5.8 px outside the arc.
+        local cornerMask = Instance.new("Frame")
+        cornerMask.Size = screen.Size
+        cornerMask.Position = screen.Position
+        cornerMask.BackgroundTransparency = 1
+        cornerMask.ClipsDescendants = true
+        cornerMask.ZIndex = 33
+        cornerMask.Parent = main
+        for _, edge in ipairs({ { bezel.BackgroundColor3, 7 }, { PAL.stroke, 1.5 } }) do
+            local ring = Instance.new("Frame")
+            ring.Size = UDim2.new(1, 0, 1, 0)
+            ring.BackgroundTransparency = 1
+            ring.Parent = cornerMask
+            corner(ring, 14)
+            local line = stroke(ring, edge[1], edge[2])
+            if edge[2] == 7 then gradient(line, {Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 160, 180)}, 60) end
+        end
+
         -- inner shadow: the display sits below the glass edge
         local inset = Instance.new("Frame")
         inset.Size = UDim2.new(1, -24, 0, 12)
