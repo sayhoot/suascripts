@@ -2952,6 +2952,21 @@ local function BuildUI()
                 return s
             end
 
+            -- a line of plain text between controls; its height follows the text
+            function tab:CreateLabel(text)
+                local l = Instance.new("TextLabel")
+                l.BackgroundTransparency = 1
+                l.Size = UDim2.new(1, 0, 0, 0)
+                l.AutomaticSize = Enum.AutomaticSize.Y
+                l.Text = text
+                l.TextWrapped = true
+                l.Font = FONT; l.TextSize = 11
+                l.TextColor3 = PAL.text
+                l.TextXAlignment = Enum.TextXAlignment.Left
+                l.Parent = page
+                return l
+            end
+
             function tab:CreateToggle(o)
                 local el = { CurrentValue = o.CurrentValue == true, Type = "Toggle" }
                 local f = rowBase(36)
@@ -4084,26 +4099,45 @@ local function BuildUI()
             setclipboard(text)
             lib:Notify({ Title = "Spotify", Content = message, Duration = 5 })
         end
-        musicTab:CreateSection("set up once")
-        musicTab:CreateButton({ Name = "1. Copy dashboard link", Callback = reporting(function()
-            copied("https://developer.spotify.com/dashboard", "Copied. Open it in your browser and create an app.")
+        musicTab:CreateSection("status")
+        local status = musicTab:CreateLabel("")
+        task.spawn(function()
+            while root.Parent do
+                status.Text = (session.refresh and "Linked. Your song shows on the home screen.")
+                    or (session.clientId ~= "" and "Your app is saved. Now link your account below.")
+                    or "Not set up yet. Start with the first section below."
+                task.wait(1)
+            end
+        end)
+
+        musicTab:CreateSection("first: create your spotify app")
+        musicTab:CreateLabel("Open the Spotify dashboard in your browser, log in and create an app.")
+        musicTab:CreateButton({ Name = "Copy dashboard link", Callback = reporting(function()
+            copied("https://developer.spotify.com/dashboard", "Copied. Paste it into your browser.")
         end) })
-        musicTab:CreateButton({ Name = "2. Copy redirect address", Callback = reporting(function()
-            copied(SPOTIFY_REDIRECT_URI, "Copied. Add it to your app as a redirect URI.")
+        musicTab:CreateLabel("In that app's settings, add this address as a Redirect URI.")
+        musicTab:CreateButton({ Name = "Copy redirect address", Callback = reporting(function()
+            copied(SPOTIFY_REDIRECT_URI, "Copied. Paste it into the app's settings.")
         end) })
-        musicTab:CreateInput({ Name = "3. Client ID", PlaceholderText = "from your app's page", CurrentValue = session.clientId, Callback = reporting(setClientId) })
-        musicTab:CreateSection("link spotify")
-        musicTab:CreateButton({ Name = "4. Copy login link", Callback = reporting(function()
+        musicTab:CreateLabel("Copy the Client ID from the app's page and paste it here.")
+        musicTab:CreateInput({ Name = "Client ID", PlaceholderText = "paste it here", CurrentValue = session.clientId, Callback = reporting(setClientId) })
+
+        musicTab:CreateSection("then: link your account")
+        musicTab:CreateLabel("Open this link in your browser and approve the request.")
+        musicTab:CreateButton({ Name = "Copy login link", Callback = reporting(function()
             copyLoginLink()
-            lib:Notify({ Title = "Spotify", Content = "Link copied. Open it in your browser and approve.", Duration = 5 })
+            lib:Notify({ Title = "Spotify", Content = "Copied. Paste it into your browser.", Duration = 5 })
         end) })
+        musicTab:CreateLabel("The page you land on will not load, and that is fine. Copy its address from the address bar and paste it here.")
         local addressBox
-        addressBox = musicTab:CreateInput({ Name = "5. Paste the address", PlaceholderText = "address you land on", Callback = reporting(function(address)
+        addressBox = musicTab:CreateInput({ Name = "Page address", PlaceholderText = "paste it here", Callback = reporting(function(address)
             if address == "" then return end
             finishLogin(address)
             addressBox:Set("")
             lib:Notify({ Title = "Spotify", Content = "Linked. Your song is on the home screen." })
         end) })
+
+        musicTab:CreateSection("stop syncing")
         musicTab:CreateButton({ Name = "Unlink Spotify", Callback = reporting(unlink) })
         heroBtn.MouseButton1Click:Connect(function()
             navTo(musicTab._pageFrame, "open", heroIcon.AbsolutePosition - screen.AbsolutePosition)
