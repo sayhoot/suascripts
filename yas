@@ -1094,26 +1094,40 @@ local function BuildUI()
             Configs   = "save ur faves",
         }
 
-        local grid = Instance.new("ScrollingFrame")
+        -- the app grid is a pager: PREV / NEXT on the wheel flip between pages of six apps
+        local APPS_PER_PAGE = 6
+        local grid = Instance.new("Frame")
         grid.Size = UDim2.new(1, -24, 1, -70)
         grid.Position = UDim2.new(0, 12, 0, 68)
         grid.BackgroundTransparency = 1
-        grid.BorderSizePixel = 0
-        grid.ScrollBarThickness = 2
-        grid.ScrollBarImageColor3 = PAL.accent1
-        grid.CanvasSize = UDim2.new(0, 0, 0, 0)
-        grid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        grid.ClipsDescendants = true
         grid.Parent = home
-        -- three even columns that fill the screen width, centered, with headroom so a
-        -- hovered (enlarged) tile in the top row isn't cut off
-        local gL = Instance.new("UIGridLayout", grid)
-        gL.CellSize = UDim2.new(0, 96, 0, 92)
-        gL.CellPadding = UDim2.new(0, 8, 0, 4)
-        gL.SortOrder = Enum.SortOrder.LayoutOrder
-        gL.HorizontalAlignment = Enum.HorizontalAlignment.Center
-        local gP = Instance.new("UIPadding", grid)
-        gP.PaddingTop = UDim.new(0, 8)
-        gP.PaddingBottom = UDim.new(0, 4)
+        local pager = Instance.new("UIPageLayout", grid)
+        pager.SortOrder = Enum.SortOrder.LayoutOrder
+        pager.Circular = true
+        pager.TweenTime = 0.4
+        pager.EasingStyle = Enum.EasingStyle.Quint
+        local homePages = {}
+        local function homePage(n)
+            if homePages[n] then return homePages[n] end
+            local pg = Instance.new("Frame")
+            pg.Size = UDim2.new(1, 0, 1, 0)
+            pg.BackgroundTransparency = 1
+            pg.LayoutOrder = n
+            pg.Parent = grid
+            -- three even columns that fill the screen width, centered, with headroom so a
+            -- hovered (enlarged) tile in the top row isn't cut off
+            local gL = Instance.new("UIGridLayout", pg)
+            gL.CellSize = UDim2.new(0, 96, 0, 92)
+            gL.CellPadding = UDim2.new(0, 8, 0, 4)
+            gL.SortOrder = Enum.SortOrder.LayoutOrder
+            gL.HorizontalAlignment = Enum.HorizontalAlignment.Center
+            local gP = Instance.new("UIPadding", pg)
+            gP.PaddingTop = UDim.new(0, 8)
+            gP.PaddingBottom = UDim.new(0, 4)
+            homePages[n] = pg
+            return pg
+        end
 
         local window = { _tabs = {}, _home = home, _screen = screen, _current = nil, _main = main }
         function window:Destroy() lib:Unload() end
@@ -1190,7 +1204,7 @@ local function BuildUI()
         }
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❖", Configs = "❀" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -1248,12 +1262,12 @@ local function BuildUI()
             for i, tb in ipairs(tabs) do
                 if tb._pageFrame == window._current then idx = i break end
             end
-            local nextIdx
             if idx == 0 then
-                nextIdx = (delta > 0) and 1 or #tabs
-            else
-                nextIdx = (idx - 1 + delta) % #tabs + 1
+                -- on the home screen the wheel flips app pages
+                if delta > 0 then pager:Next() else pager:Previous() end
+                return
             end
+            local nextIdx = (idx - 1 + delta) % #tabs + 1
             navTo(tabs[nextIdx]._pageFrame, delta > 0 and "forward" or "back")
         end
         centerBtn.MouseButton1Click:Connect(function()
@@ -1269,8 +1283,14 @@ local function BuildUI()
             mood(">w<", 1.2)
         end)
 
+        local userTabs = 0
         function window:CreateTab(name, _icon)
-            local idx = #self._tabs + 1
+            -- the built-in Themes app always opens the second page; the script's own apps count from 1
+            local idx = APPS_PER_PAGE + 1
+            if name ~= "Themes" then
+                userTabs = userTabs + 1
+                idx = userTabs
+            end
             local skin = APP_SKINS[((idx - 1) % #APP_SKINS) + 1]
             local iconChar = APP_ICONS[name] or APP_ICONS_TXT[((idx - 1) % #APP_ICONS_TXT) + 1]
 
@@ -1280,7 +1300,7 @@ local function BuildUI()
             appBtn.BackgroundTransparency = 1
             appBtn.Text = ""; appBtn.AutoButtonColor = false
             appBtn.LayoutOrder = idx
-            appBtn.Parent = grid
+            appBtn.Parent = homePage(math.ceil(idx / APPS_PER_PAGE))
 
             -- iconBg is a transparent holder: hover, press and pop-in tweens move it, and the
             -- shadow, face and glyph inside follow
@@ -1774,7 +1794,7 @@ local function BuildUI()
                 b.AutoButtonColor = false
                 b.Parent = f
                 b.MouseEnter:Connect(function()
-                    TW(f, 0.15, {BackgroundColor3 = Color3.fromRGB(255, 190, 215)}):Play()
+                    TW(f, 0.15, {BackgroundColor3 = PAL.header1}):Play()
                     TW(gloss, 0.15, {BackgroundTransparency = 0.35}):Play()
                 end)
                 b.MouseLeave:Connect(function()
@@ -2006,6 +2026,7 @@ local function BuildUI()
                 t.Parent = top
                 local sw = Instance.new("Frame")
                 sw.Size = UDim2.new(0, 26, 0, 20)
+                sw:SetAttribute("NoTheme", true)
                 sw.Position = UDim2.new(1, -30, 0.5, -10)
                 sw.BackgroundColor3 = el.Color
                 sw.BorderSizePixel = 0
@@ -2021,6 +2042,7 @@ local function BuildUI()
                 local square = Instance.new("Frame")
                 square.Size = UDim2.new(0, 140, 0, 90)
                 square.Position = UDim2.new(0, 0, 0, 0)
+                square:SetAttribute("NoTheme", true)
                 square.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
                 square.BorderSizePixel = 0
                 square.Parent = body2
@@ -2054,6 +2076,7 @@ local function BuildUI()
                 hueBar.Size = UDim2.new(0, 14, 0, 90)
                 hueBar.Position = UDim2.new(0, 150, 0, 0)
                 hueBar.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+                hueBar:SetAttribute("NoTheme", true)
                 hueBar.BorderSizePixel = 0
                 hueBar.Parent = body2
                 corner(hueBar, 5)
@@ -2315,6 +2338,54 @@ local function BuildUI()
             task.wait(0.35)
             loadFrame:Destroy()
         end)
+
+        -- Themes: every colour in the UI is the pink original with its hue turned and its
+        -- saturation raised (s ^ gamma). Both steps are reversible, so switching themes re-tints
+        -- whatever is on screen now, plus the palette that later tweens and new rows read from.
+        -- name, body hue in degrees, saturation gamma
+        local THEMES = {
+            {"Pink", 334, 1}, {"Red", 0, 0.55}, {"Orange", 24, 0.55}, {"Yellow", 48, 0.55},
+            {"Green", 135, 0.55}, {"Blue", 215, 0.55}, {"Purple", 270, 0.55},
+        }
+        local curHue, curGamma = 334, 1
+        local function applyTheme(hue, gamma)
+            local turn, power = (hue - curHue) / 360, gamma / curGamma
+            curHue, curGamma = hue, gamma
+            local function tint(c)
+                local h, s, v = c:ToHSV()
+                return Color3.fromHSV((h + turn) % 1, s ^ power, v)
+            end
+            for key, c in pairs(PAL) do PAL[key] = tint(c) end
+            for _, skin in ipairs(APP_SKINS) do
+                skin[1] = tint(skin[1]); skin[2] = tint(skin[2])
+            end
+            for _, d in ipairs(root:GetDescendants()) do
+                -- colour pickers and their swatches show the user's own colours
+                if d:GetAttribute("NoTheme") or d.Parent:GetAttribute("NoTheme") then continue end
+                if d:IsA("GuiObject") then
+                    d.BackgroundColor3 = tint(d.BackgroundColor3)
+                    if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                        d.TextColor3 = tint(d.TextColor3)
+                        d.TextStrokeColor3 = tint(d.TextStrokeColor3)
+                    end
+                    if d:IsA("TextBox") then d.PlaceholderColor3 = tint(d.PlaceholderColor3) end
+                    if d:IsA("ScrollingFrame") then d.ScrollBarImageColor3 = tint(d.ScrollBarImageColor3) end
+                elseif d:IsA("UIStroke") then
+                    d.Color = tint(d.Color)
+                elseif d:IsA("UIGradient") then
+                    local points = {}
+                    for i, kp in ipairs(d.Color.Keypoints) do
+                        points[i] = ColorSequenceKeypoint.new(kp.Time, tint(kp.Value))
+                    end
+                    d.Color = ColorSequence.new(points)
+                end
+            end
+        end
+        local themesTab = window:CreateTab("Themes")
+        themesTab:CreateSection("iPod colour")
+        for _, theme in ipairs(THEMES) do
+            themesTab:CreateButton({ Name = theme[1], Callback = function() applyTheme(theme[2], theme[3]) end })
+        end
 
         return window
     end
