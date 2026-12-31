@@ -1321,14 +1321,19 @@ local function BuildUI()
             return string.format("%d:%02d", math.floor(s / 60), s % 60)
         end
         task.spawn(function()
+            local eqResting = false
             while root.Parent do
                 local at = playback.progress
                 if playback.playing then at = math.min(at + (os.clock() - playback.stamp) * 1000, playback.duration) end
                 local known = playback.duration > 0
                 songFill.Size = UDim2.new(known and at / playback.duration or 0, 0, 1, 0)
                 songTime.Text = known and (clock(at) .. " / " .. clock(playback.duration)) or ""
-                for _, eqBar in ipairs(eqBars) do
-                    TW(eqBar, 0.25, {Size = UDim2.new(0, 2, 0, playback.playing and math.random(3, 12) or 2)}):Play()
+                -- with nothing playing the bars are sent to rest once, not again every quarter second
+                if playback.playing or not eqResting then
+                    for _, eqBar in ipairs(eqBars) do
+                        TW(eqBar, 0.25, {Size = UDim2.new(0, 2, 0, playback.playing and math.random(3, 12) or 2)}):Play()
+                    end
+                    eqResting = not playback.playing
                 end
                 task.wait(0.25)
             end
@@ -3387,7 +3392,7 @@ local function BuildUI()
             -- drawn pieces follow a stick: where 0 = its top end, 0.5 = its middle, 1 = its bottom end
             local drawn = {}
             local function follow(frame, stick, where, dx, dy)
-                drawn[#drawn + 1] = { frame = frame, stick = stick, where = where, dx = dx or 0, dy = dy or 0 }
+                drawn[#drawn + 1] = { frame = frame, stick = stick, where = where, dx = dx or 0, dy = dy or 0, turn = math.huge }
             end
             -- brace is the point before `from`: a weak stick across the two links keeps the chain from folding
             local BEND = 0.25
@@ -3507,6 +3512,10 @@ local function BuildUI()
 
             -- a move this big in one frame (first frame, a resize) carries the charms along instead of whipping them
             local CARRY_DISTANCE = 150
+            -- Hanging still in the breeze, a piece turns by under a twentieth of a degree a frame. Its turn is
+            -- written once it has changed by this much, a fraction of a pixel at the tag's corner: writing it
+            -- every frame had every piece, and the sprite on each tag, laid out again every frame for nothing.
+            local TURN_STEP = 0.1
             track(RunServiceUI.RenderStepped:Connect(function(dt)
                 if not pod.Visible then return end
                 local x0, y0 = shellOrigin()
@@ -3524,7 +3533,11 @@ local function BuildUI()
                 for _, d in ipairs(drawn) do
                     local a, b = d.stick.a, d.stick.b
                     d.frame.Position = UDim2.fromOffset(a.x + (b.x - a.x) * d.where - x0 + d.dx, a.y + (b.y - a.y) * d.where - y0 + d.dy)
-                    d.frame.Rotation = math.deg(math.atan2(a.x - b.x, b.y - a.y))
+                    local turn = math.deg(math.atan2(a.x - b.x, b.y - a.y))
+                    if math.abs(turn - d.turn) > TURN_STEP then
+                        d.turn = turn
+                        d.frame.Rotation = turn
+                    end
                 end
             end))
         end
@@ -4898,13 +4911,11 @@ local function BuildUI()
         end)
 
         -- Icon pulse
-        task.spawn(function()
-            local pulse = TweenService:Create(loadIcon,
-                TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                {Size = UDim2.new(0, 80, 0, 80), Position = UDim2.new(0.5, -40, 0.5, -74)}
-            )
-            pulse:Play()
-        end)
+        local loadPulse = TweenService:Create(loadIcon,
+            TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+            {Size = UDim2.new(0, 80, 0, 80), Position = UDim2.new(0.5, -40, 0.5, -74)}
+        )
+        loadPulse:Play()
 
         -- the app tiles pop in one after another
         local function popInTiles()
@@ -4943,6 +4954,8 @@ local function BuildUI()
                 if goal then pcall(function() TW(d, 0.3, goal):Play() end) end
             end
             task.wait(0.35)
+            -- it repeats for ever, so it would go on animating the icon after the screen is gone
+            loadPulse:Cancel()
             loadFrame:Destroy()
         end)
 
@@ -5128,13 +5141,6 @@ local function BuildUI()
         local function colorKey(c)
             return math.floor(c.R * 255 + 0.5) * 65536 + math.floor(c.G * 255 + 0.5) * 256 + math.floor(c.B * 255 + 0.5)
         end
-        local function exempt(d)
-            while d and d ~= root do
-                if d:GetAttribute("NoTheme") then return true end
-                d = d.Parent
-            end
-            return false
-        end
         -- returns a function that carries a colour from one theme to another
         local function tinter(from, to)
             local turn, power = (to.hue - from.hue) / 360, to.gamma / from.gamma
@@ -5154,27 +5160,33 @@ local function BuildUI()
             fromPink = tinter(THEMES[1], t)
             theme = t
             for slot, c in pairs(t.pal) do PAL[slot] = c end
-            for _, d in ipairs(root:GetDescendants()) do
-                -- sprites, theme cards and colour pickers keep their own colours
-                if exempt(d) then continue end
-                if d:IsA("GuiObject") then
-                    d.BackgroundColor3 = tint(d.BackgroundColor3)
-                    if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-                        d.TextColor3 = tint(d.TextColor3)
-                        d.TextStrokeColor3 = tint(d.TextStrokeColor3)
+            -- Sprites, theme cards and colour pickers keep their own colours: nothing inside a NoTheme
+            -- holder is visited. Half the UI is sprite pixels, and asking every object about each of its
+            -- ancestors made a theme switch a visible stall.
+            local function retint(parent)
+                for _, d in ipairs(parent:GetChildren()) do
+                    if d:GetAttribute("NoTheme") then continue end
+                    if d:IsA("GuiObject") then
+                        d.BackgroundColor3 = tint(d.BackgroundColor3)
+                        if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                            d.TextColor3 = tint(d.TextColor3)
+                            d.TextStrokeColor3 = tint(d.TextStrokeColor3)
+                        end
+                        if d:IsA("TextBox") then d.PlaceholderColor3 = tint(d.PlaceholderColor3) end
+                        if d:IsA("ScrollingFrame") then d.ScrollBarImageColor3 = tint(d.ScrollBarImageColor3) end
+                    elseif d:IsA("UIStroke") then
+                        d.Color = tint(d.Color)
+                    elseif d:IsA("UIGradient") then
+                        local points = {}
+                        for i, kp in ipairs(d.Color.Keypoints) do
+                            points[i] = ColorSequenceKeypoint.new(kp.Time, tint(kp.Value))
+                        end
+                        d.Color = ColorSequence.new(points)
                     end
-                    if d:IsA("TextBox") then d.PlaceholderColor3 = tint(d.PlaceholderColor3) end
-                    if d:IsA("ScrollingFrame") then d.ScrollBarImageColor3 = tint(d.ScrollBarImageColor3) end
-                elseif d:IsA("UIStroke") then
-                    d.Color = tint(d.Color)
-                elseif d:IsA("UIGradient") then
-                    local points = {}
-                    for i, kp in ipairs(d.Color.Keypoints) do
-                        points[i] = ColorSequenceKeypoint.new(kp.Time, tint(kp.Value))
-                    end
-                    d.Color = ColorSequence.new(points)
+                    retint(d)
                 end
             end
+            retint(root)
             for _, tb in ipairs(window._tabs) do tb._paint() end
             redrawSprites()
             wallPattern = t.pattern
