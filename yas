@@ -3507,6 +3507,201 @@ local function BuildUI()
         local fromPink = function(c) return c end
         local function lit(r, g, b) return fromPink(Color3.fromRGB(r, g, b)) end
 
+        -- Rearranging apps, as on a phone: hold a tile and the tiles start to wiggle; drag one over
+        -- another and it takes that place, on any page (hold it at the left or right edge to turn
+        -- the page). Done, or the wheel's centre or MENU button, ends it. The order is one list
+        -- that fills the pages six at a time; it is saved by app name and read back on the next run.
+        local apps = { editing = false }
+        do
+            local ORDER_FILE = THEME_FOLDER .. "/apps.txt"
+            local HOLD_TIME, HOLD_SLOP, EDGE_PX, EDGE_TIME = 0.5, 8, 22, 0.6
+            local savedSlots, savedCount = {}, 0
+            if isfile(ORDER_FILE) then
+                for name in string.gmatch(readfile(ORDER_FILE), "[^\n]+") do
+                    if not savedSlots[name] then
+                        savedCount = savedCount + 1
+                        savedSlots[name] = savedCount
+                    end
+                end
+            end
+            local order = {}   -- every app's tab, in home-screen order
+            -- press: a tile held down but not picked up yet. drag: the tile in the hand.
+            local press, drag = nil, nil
+            -- keeps the dragged tile's place in the grid while the tile itself follows the pointer
+            local gap = Instance.new("Frame")
+            gap.BackgroundTransparency = 1
+            local dragLayer = Instance.new("Frame")
+            dragLayer.Size = UDim2.new(1, 0, 1, 0)
+            dragLayer.BackgroundTransparency = 1
+            dragLayer.ZIndex = 5
+            dragLayer.Parent = home
+            local doneBtn = Instance.new("TextButton")
+            doneBtn.Size = UDim2.new(0, 46, 0, 20)
+            doneBtn.Position = UDim2.new(1, -64, 0, 14)
+            doneBtn.BackgroundColor3 = PAL.white
+            doneBtn.Text = "Done"
+            doneBtn.TextColor3 = PAL.accent2
+            doneBtn.Font = FONT_BOLD; doneBtn.TextSize = 10
+            doneBtn.AutoButtonColor = false
+            doneBtn.ZIndex = 6
+            doneBtn.Visible = false
+            doneBtn.Parent = home
+            corner(doneBtn, 10); stroke(doneBtn, PAL.accent1, 1)
+
+            local function layout()
+                for slot, tb in ipairs(order) do
+                    local item = (drag and drag.tab == tb) and gap or tb._appBtn
+                    item.LayoutOrder = slot
+                    item.Parent = homePage(math.ceil(slot / APPS_PER_PAGE))
+                end
+            end
+            -- a new app goes to its saved place; one with no saved place follows the saved ones,
+            -- in its usual place among the others like it
+            function apps.place(tab, name, usual)
+                tab._name, tab._key = name, savedSlots[name] or savedCount + usual
+                local at = #order + 1
+                for i, other in ipairs(order) do
+                    if tab._key < other._key then
+                        at = i
+                        break
+                    end
+                end
+                table.insert(order, at, tab)
+                layout()
+            end
+            local function move(tab, slot)
+                local from = table.find(order, tab)
+                if from == slot then return end
+                table.remove(order, from)
+                table.insert(order, slot, tab)
+                layout()
+            end
+            local wiggles = {}
+            local function wiggle(on)
+                for _, tw in ipairs(wiggles) do tw:Cancel() end
+                table.clear(wiggles)
+                for i, tb in ipairs(order) do
+                    local ib = tb._iconBg
+                    ib.Size, ib.Position = UDim2.new(0, 60, 0, 60), UDim2.new(0.5, -30, 0, 2)
+                    ib.Rotation = on and -2.5 or 0
+                    if on then
+                        -- neighbours swing at slightly different speeds, so they do not move as one
+                        local swing = TweenInfo.new(0.11 + (i % 3) * 0.015, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+                        local tw = TweenService:Create(ib, swing, {Rotation = 2.5})
+                        tw:Play()
+                        wiggles[#wiggles + 1] = tw
+                    end
+                end
+            end
+            -- pos is the pointer, in the coordinates AbsolutePosition uses
+            local function dragTo(pos)
+                drag.pos = pos
+                local at = (pos - dragLayer.AbsolutePosition) / dragLayer.AbsoluteSize
+                drag.tab._appBtn.Position = UDim2.fromScale(at.X, at.Y)
+                local x = pos.X - grid.AbsolutePosition.X
+                local side = x < EDGE_PX and -1 or x > grid.AbsoluteSize.X - EDGE_PX and 1 or 0
+                if side ~= drag.side then drag.side, drag.sideAt = side, os.clock() end
+                local page = pager.CurrentPage
+                if not page then return end
+                -- the tile under the pointer gives up its place
+                for slot, tb in ipairs(order) do
+                    local other = tb._appBtn
+                    if tb ~= drag.tab and other.Parent == page then
+                        local rel = pos - other.AbsolutePosition
+                        if rel.X >= 0 and rel.Y >= 0 and rel.X < other.AbsoluteSize.X and rel.Y < other.AbsoluteSize.Y then
+                            move(drag.tab, slot)
+                            return
+                        end
+                    end
+                end
+                -- carried to another page and not over a tile there: it joins that page at its end
+                if gap.Parent ~= page then
+                    move(drag.tab, math.min(table.find(homePages, page) * APPS_PER_PAGE, #order))
+                end
+            end
+            local function pickUp(tab, pos)
+                local tile = tab._appBtn
+                drag = { tab = tab, side = 0, sideAt = 0 }
+                tile.AnchorPoint = Vector2.new(0.5, 0.4)
+                tile.Parent = dragLayer
+                pager.TouchInputEnabled = false
+                TW(tab._iconBg, 0.12, {Size = UDim2.new(0, 68, 0, 68), Position = UDim2.new(0.5, -34, 0, -2)}):Play()
+                layout()
+                dragTo(pos)
+                local mine = drag
+                task.spawn(function()
+                    -- held still at an edge, the page turns; the tile is also placed again while a
+                    -- page slides in, when the pointer itself does not move
+                    while drag == mine and root.Parent do
+                        if mine.side ~= 0 and os.clock() - mine.sideAt >= EDGE_TIME then
+                            mine.sideAt = os.clock()
+                            local target = homePages[(table.find(homePages, pager.CurrentPage) or 0) + mine.side]
+                            if target then pager:JumpTo(target) end
+                        end
+                        dragTo(mine.pos)
+                        task.wait(0.1)
+                    end
+                end)
+            end
+            local function drop()
+                local tab = drag.tab
+                drag = nil
+                tab._appBtn.AnchorPoint = Vector2.new(0, 0)
+                gap.Parent = nil
+                pager.TouchInputEnabled = true
+                TW(tab._iconBg, 0.12, {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2)}):Play()
+                layout()
+                local names = {}
+                for i, tb in ipairs(order) do names[i] = tb._name end
+                if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+                writefile(ORDER_FILE, table.concat(names, "\n"))
+            end
+            local function stopEdit()
+                if not apps.editing then return end
+                if drag then drop() end
+                apps.editing = false
+                wiggle(false)
+                doneBtn.Visible = false
+            end
+            local function isPress(input)
+                return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+            end
+            -- a tile was pressed: while rearranging it is picked up at once, otherwise once it has been held
+            function apps.press(tab, input)
+                if not isPress(input) or window._locked or drag then return end
+                local pos = Vector2.new(input.Position.X, input.Position.Y)
+                if apps.editing then
+                    pickUp(tab, pos)
+                    return
+                end
+                local mine = { pos = pos }
+                press = mine
+                task.delay(HOLD_TIME, function()
+                    if press ~= mine or window._current ~= home then return end
+                    press = nil
+                    apps.editing = true
+                    wiggle(true)
+                    doneBtn.Visible = true
+                    pickUp(tab, mine.pos)
+                end)
+            end
+            track(UIS.InputChanged:Connect(function(input)
+                if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                local pos = Vector2.new(input.Position.X, input.Position.Y)
+                -- a press that wanders off is a swipe or a slip, not a hold
+                if press and (pos - press.pos).Magnitude > HOLD_SLOP then press = nil end
+                if drag then dragTo(pos) end
+            end))
+            track(UIS.InputEnded:Connect(function(input)
+                if not isPress(input) then return end
+                press = nil
+                if drag then drop() end
+            end))
+            doneBtn.MouseButton1Click:Connect(stopEdit)
+            centerBtn.MouseButton1Click:Connect(stopEdit)
+            menuBtn.MouseButton1Click:Connect(stopEdit)
+        end
+
         local userTabs = 0
         local BUILT_IN_APPS = { Themes = APPS_PER_PAGE + 1, Music = APPS_PER_PAGE + 2 }
         function window:CreateTab(name, _icon)
@@ -3527,8 +3722,6 @@ local function BuildUI()
             appBtn.Size = UDim2.new(0, 84, 0, 92)
             appBtn.BackgroundTransparency = 1
             appBtn.Text = ""; appBtn.AutoButtonColor = false
-            appBtn.LayoutOrder = idx
-            appBtn.Parent = homePage(math.ceil(idx / APPS_PER_PAGE))
 
             -- iconBg is a transparent holder: hover, press and pop-in tweens move it, and the
             -- shadow, face and glyph inside follow
@@ -3600,9 +3793,11 @@ local function BuildUI()
                     layer.TextColor3 = color
                 end
             end
-            local function glyph(yOffset, color, transparency)
+            -- one layer of the app's icon, for the home tile and for the page header: the app's
+            -- drawing at px a pixel, or the glyph for an app that has no drawing
+            local function glyph(parent, px, yOffset, color, transparency)
                 if art then
-                    local drawing = drawSpriteCentred(iconFace, art, APP_ART_PX)
+                    local drawing = drawSpriteCentred(parent, art, px)
                     drawing.Position = drawing.Position + UDim2.fromOffset(0, yOffset)
                     for _, pixel in ipairs(drawing:GetChildren()) do pixel.BackgroundTransparency = transparency end
                     ink(drawing, color)
@@ -3615,12 +3810,12 @@ local function BuildUI()
                 g.Text = iconChar
                 g.TextColor3 = color
                 g.TextTransparency = transparency
-                g.Font = FONT_BOLD; g.TextSize = 28
-                g.Parent = iconFace
+                g.Font = FONT_BOLD; g.TextSize = px * 10 - 2
+                g.Parent = parent
                 return g
             end
-            local glyphShadow = glyph(2, shadeColor, 0.45)
-            glyph(0, PAL.white, 0)
+            local glyphShadow = glyph(iconFace, APP_ART_PX, 2, shadeColor, 0.45)
+            glyph(iconFace, APP_ART_PX, 0, PAL.white, 0)
 
             local lbl = Instance.new("TextLabel")
             lbl.BackgroundTransparency = 1
@@ -3636,10 +3831,12 @@ local function BuildUI()
 
             local tilt = (idx % 2 == 0) and 5 or -5
             appBtn.MouseEnter:Connect(function()
+                if apps.editing then return end
                 TW(iconBg, 0.2, {Size = UDim2.new(0, 66, 0, 66), Position = UDim2.new(0.5, -33, 0, -1), Rotation = tilt}):Play()
                 TW(lbl, 0.15, {TextColor3 = PAL.accent2}):Play()
             end)
             appBtn.MouseLeave:Connect(function()
+                if apps.editing then return end
                 TW(iconBg, 0.2, {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2), Rotation = 0}):Play()
                 TW(lbl, 0.15, {TextColor3 = PAL.text}):Play()
             end)
@@ -3707,15 +3904,9 @@ local function BuildUI()
             pageBadge.Parent = pageHdr
             corner(pageBadge, 9)
             stroke(pageBadge, PAL.white, 1, 0.3)
-            local pageIcon = Instance.new("TextLabel")
-            pageIcon.BackgroundTransparency = 1
-            pageIcon.Size = UDim2.new(1, 0, 1, 0)
-            pageIcon.Text = iconChar
-            pageIcon.TextColor3 = PAL.white
-            pageIcon.Font = FONT_BOLD; pageIcon.TextSize = 18
-            pageIcon.TextStrokeTransparency = 0.5
-            pageIcon.TextStrokeColor3 = PAL.text
-            pageIcon.Parent = pageBadge
+            -- the same icon as on the app's home tile, smaller
+            local pageIconShadow = glyph(pageBadge, 2, 1, shadeColor, 0.45)
+            glyph(pageBadge, 2, 0, PAL.white, 0)
             addSpot(pageHdr, idx, UDim2.new(1, -40, 0.5, -16), 2)
 
             local pageTitle = Instance.new("TextLabel")
@@ -3753,12 +3944,14 @@ local function BuildUI()
 
             local tab = { _page = page, _appBtn = appBtn, _pageFrame = pageFrame, _iconBg = iconBg, _lbl = lbl, _title = pageTitle }
             table.insert(window._tabs, tab)
+            apps.place(tab, name, idx)
             -- repaints the icon and the page header in the current theme's colour for this app
             function tab._paint()
                 local sk = theme.skins[skinIdx]
                 local shade = sk[2]:Lerp(Color3.new(0, 0, 0), 0.35)
                 iconShadow.BackgroundColor3 = shade
                 ink(glyphShadow, shade)
+                ink(pageIconShadow, shade)
                 iconFace.BackgroundColor3 = sk[1]
                 igrad.Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0,   sk[1]:Lerp(Color3.new(1, 1, 1), 0.25)),
@@ -3772,7 +3965,9 @@ local function BuildUI()
             end
 
             backBtn.MouseButton1Click:Connect(function() navTo(home, "back") end)
+            appBtn.InputBegan:Connect(function(input) apps.press(tab, input) end)
             appBtn.MouseButton1Click:Connect(function()
+                if apps.editing then return end
                 TW(iconBg, 0.08, {Size = UDim2.new(0, 56, 0, 56), Position = UDim2.new(0.5, -28, 0, 4)}):Play()
                 task.delay(0.1, function() TW(iconBg, 0.15, {Size = UDim2.new(0, 60, 0, 60), Position = UDim2.new(0.5, -30, 0, 2)}):Play() end)
                 navTo(pageFrame, "open", iconBg.AbsolutePosition - screen.AbsolutePosition)
