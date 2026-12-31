@@ -108,6 +108,26 @@ local function BuildUI()
         if name then lib.Flags[name] = el end
     end
 
+    -- A thing that can be dragged keeps its place between runs: the pixel offsets of its Position,
+    -- as "x y" in a file of its own. A place saved on a larger screen could be out of reach on this
+    -- one, so it is pulled back in: `lo` and `hi` are how close the thing's anchor point may come to
+    -- the screen's left/top and right/bottom edges (negative: that far outside).
+    local function placeFile(name) return "Sayhoot/" .. name .. "_place.txt" end
+    local function savedPlace(name, default, lo, hi)
+        if not isfile(placeFile(name)) then return default end
+        local x, y = string.match(readfile(placeFile(name)), "^(-?%d+) (-?%d+)$")
+        if not x then return default end
+        local view = workspace.CurrentCamera.ViewportSize
+        local baseX, baseY = default.X.Scale * view.X, default.Y.Scale * view.Y
+        return UDim2.new(
+            default.X.Scale, math.round(math.max(lo.X, math.min(baseX + tonumber(x), view.X - hi.X)) - baseX),
+            default.Y.Scale, math.round(math.max(lo.Y, math.min(baseY + tonumber(y), view.Y - hi.Y)) - baseY))
+    end
+    local function savePlace(name, pos)
+        if not isfolder("Sayhoot") then makefolder("Sayhoot") end
+        writefile(placeFile(name), string.format("%d %d", math.round(pos.X.Offset), math.round(pos.Y.Offset)))
+    end
+
     function lib:Notify(data)
         if type(data) ~= "table" or not self._notifyHost then return end
         -- the list layout owns the holder's position, so the card slides inside it
@@ -426,6 +446,7 @@ local function BuildUI()
             end))
             track(UIS.InputEnded:Connect(function(i)
                 if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    if dragging then savePlace("ipod", pod.Position) end
                     pressed, dragging = false, false
                 end
             end))
@@ -1383,7 +1404,8 @@ local function BuildUI()
         local toggling = false
         local shown = true
         -- Resting position: left side of screen, vertically centered
-        local SHOWN_POS  = UDim2.new(0, 28, 0.5, -250)
+        -- where it was last dragged to, or the left side; at least 60 px of its 360 by 500 stay on screen
+        local SHOWN_POS  = savedPlace("ipod", UDim2.new(0, 28, 0.5, -250), Vector2.new(60 - 360, 60 - 500), Vector2.new(60, 60))
         -- Hidden position: straight down off the bottom edge from wherever the window rests
         local function below(pos)
             return UDim2.new(pos.X.Scale, pos.X.Offset, 1, 60)
@@ -2357,7 +2379,8 @@ local function BuildUI()
         -- re-tinted with everything else when the theme changes.
         local bindCard = Instance.new("Frame")
         bindCard.AnchorPoint = Vector2.new(1, 0.5)
-        bindCard.Position = UDim2.new(1, -14, 0.5, 0)
+        -- where it was last dragged to, or the right edge; the card hangs to the left of this point
+        bindCard.Position = savedPlace("keybinds", UDim2.new(1, -14, 0.5, 0), Vector2.new(60, 20), Vector2.new(0, 20))
         bindCard.AutomaticSize = Enum.AutomaticSize.XY
         bindCard.BackgroundColor3 = PAL.panel
         bindCard.BorderSizePixel = 0
@@ -2479,6 +2502,7 @@ local function BuildUI()
             end))
             track(UIS.InputEnded:Connect(function(i)
                 if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    if grabbed and bindCard.Position ~= startPos then savePlace("keybinds", bindCard.Position) end
                     grabbed = nil
                 end
             end))
