@@ -189,15 +189,25 @@ local function BuildUI()
         local POD_PINK_D = Color3.fromRGB(230, 165, 200)
         local POD_HI     = Color3.fromRGB(255, 220, 232)
 
-        -- Soft drop shadow (sibling of main, kept in sync via RenderStepped)
+        -- Soft drop shadow, under the shell
+        -- The iPod is moved, shown and hidden through `pod`. The shadow, the layer behind the shell and
+        -- the shell are its children, so they always travel as one piece. (They used to be separate
+        -- frames that copied the shell's position once a frame: that left them a frame behind while
+        -- the iPod slid, and in the wrong place altogether until the first copy.)
+        local pod = Instance.new("Frame")
+        pod.Size = UDim2.new(0, 360, 0, 500)
+        pod.Position = UDim2.new(0.5, -180, 0.5, -250)
+        pod.BackgroundTransparency = 1
+        pod.Parent = root
+
         local shadow = Instance.new("Frame")
-        shadow.Size = UDim2.new(0, 376, 0, 516)
-        shadow.Position = UDim2.new(0.5, -188, 0.5, -244)
+        shadow.Size = UDim2.new(1, 16, 1, 16)
+        shadow.Position = UDim2.new(0, -8, 0, 4)
         shadow.BackgroundColor3 = Color3.fromRGB(60, 40, 70)
         shadow.BackgroundTransparency = 0.55
         shadow.BorderSizePixel = 0
         shadow.ZIndex = 0
-        shadow.Parent = root
+        shadow.Parent = pod
         corner(shadow, 36)
         local shadowGrad = Instance.new("UIGradient", shadow)
         shadowGrad.Transparency = NumberSequence.new({
@@ -206,21 +216,20 @@ local function BuildUI()
         })
         shadowGrad.Rotation = 90
 
-        -- everything that sits behind the shell (clear case, charm chains) lives in one frame that
-        -- follows main; keeping it out of main also keeps it off the surface that starts a drag
+        -- everything that sits behind the shell (clear case, charm chains) lives in one frame beside
+        -- main; a child of main could not be drawn behind main's own face
         local behind = Instance.new("Frame")
         behind.Size = UDim2.new(0, 360, 0, 500)
         behind.BackgroundTransparency = 1
         behind.ZIndex = 1
-        behind.Parent = root
+        behind.Parent = pod
 
         local main = Instance.new("Frame")
-        main.Size = UDim2.new(0, 360, 0, 500)
-        main.Position = UDim2.new(0.5, -180, 0.5, -250)
+        main.Size = UDim2.new(1, 0, 1, 0)
         main.BackgroundColor3 = POD_PINK
         main.BorderSizePixel = 0
         main.ZIndex = 2
-        main.Parent = root
+        main.Parent = pod
         corner(main, 32)
         -- rim: light on the top edge, dark on the bottom edge, like a rounded metal shell
         local rim = stroke(main, PAL.white, 2)
@@ -307,15 +316,6 @@ local function BuildUI()
             ColorSequenceKeypoint.new(1,   POD_PINK_D),
         })
         mainGrad.Rotation = 90
-
-        -- Sync shadow to main every frame (position, size, visibility)
-        track(RunServiceUI.RenderStepped:Connect(function()
-            shadow.Visible = main.Visible
-            behind.Visible = main.Visible
-            behind.Position = main.Position
-            shadow.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - 8, main.Position.Y.Scale, main.Position.Y.Offset + 4)
-            shadow.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 16, main.Size.Y.Scale, main.Size.Y.Offset + 16)
-        end))
 
         -- Glass bezel: one dark panel behind the status bar and the display
         local BEZEL_POS  = UDim2.new(0, 8, 0, 8)
@@ -413,14 +413,14 @@ local function BuildUI()
             local pressed, dragging, startPos, startMouse = false, false, nil, nil
             track(UIS.InputBegan:Connect(function(i)
                 if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
-                if not main.Visible then return end
+                if not pod.Visible then return end
                 -- the press's own position shares AbsolutePosition's coordinates; GetMouseLocation is shifted
                 -- down by the top bar's inset, which put the "display" test over the top of the shell
                 local at, size = Vector2.new(i.Position.X, i.Position.Y) - main.AbsolutePosition, main.AbsoluteSize
                 if at.X < -GRAB_MARGIN or at.Y < -GRAB_MARGIN or at.X > size.X + GRAB_MARGIN or at.Y > size.Y + GRAB_MARGIN then return end
                 -- the display keeps its own input (sliders, scrolling)
                 if at.X >= DISPLAY_SIDE and at.X <= size.X - DISPLAY_SIDE and at.Y >= DISPLAY_TOP and at.Y <= DISPLAY_BOTTOM then return end
-                pressed, dragging, startPos, startMouse = true, false, main.Position, UIS:GetMouseLocation()
+                pressed, dragging, startPos, startMouse = true, false, pod.Position, UIS:GetMouseLocation()
             end))
             track(UIS.InputEnded:Connect(function(i)
                 if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -432,7 +432,7 @@ local function BuildUI()
                 local d = UIS:GetMouseLocation() - startMouse
                 if not dragging and d.Magnitude < DRAG_START then return end
                 dragging = true
-                main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                pod.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
             end))
         end
 
@@ -1388,14 +1388,14 @@ local function BuildUI()
         end
         -- where the window comes back to; updated on Hide so a dragged position survives
         local restPos = SHOWN_POS
-        main.Position = SHOWN_POS
+        pod.Position = SHOWN_POS
         window._SHOWN_POS = SHOWN_POS
         -- damped side-to-side shake; yields until done. Never rotate main: rotation turns off
         -- ClipsDescendants, and the open page spills out of the display
         local function buzz()
-            local base = main.Position
+            local base = pod.Position
             for _, dx in ipairs({-5, 4, -3, 2, -1, 0}) do
-                local t = TweenService:Create(main, TweenInfo.new(0.04, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Position = base + UDim2.fromOffset(dx, 0)})
+                local t = TweenService:Create(pod, TweenInfo.new(0.04, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Position = base + UDim2.fromOffset(dx, 0)})
                 t:Play()
                 t.Completed:Wait()
             end
@@ -1403,9 +1403,9 @@ local function BuildUI()
         function window:Show()
             if toggling or shown then return end
             toggling = true; shown = true
-            main.Visible = true
-            main.Position = below(restPos)
-            local t = TweenService:Create(main, TweenInfo.new(0.62, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = restPos})
+            pod.Visible = true
+            pod.Position = below(restPos)
+            local t = TweenService:Create(pod, TweenInfo.new(0.62, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = restPos})
             t:Play()
             t.Completed:Connect(function()
                 -- the display wakes once the iPod is back in place
@@ -1420,18 +1420,18 @@ local function BuildUI()
         function window:Hide()
             if toggling or not shown then return end
             toggling = true; shown = false
-            restPos = main.Position
+            restPos = pod.Position
             -- the display goes dark first, then the iPod leaves
             sleepCover.Visible = true
             local sleep = TW(sleepCover, 0.22, {BackgroundTransparency = 0})
             sleep:Play()
             sleep.Completed:Wait()
             task.wait(0.08)
-            local t = TweenService:Create(main, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(restPos)})
+            local t = TweenService:Create(pod, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(restPos)})
             t:Play()
             t.Completed:Connect(function()
-                main.Visible = false
-                main.Position = restPos
+                pod.Visible = false
+                pod.Position = restPos
                 toggling = false
             end)
         end
@@ -1558,7 +1558,7 @@ local function BuildUI()
         }
         -- A theme is a hand-picked palette (pal), shell colours (pod: highlight, body, shade), six app
         -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
-        -- knocked-out marker for the script's ESP: a round red skull with slanted eyes on crossed spikes
+        -- knocked-out marker for the script's ESP: a round red skull on crossed spikes; its eyes and nose are holes
         local SKULL = {
             "r..................r",
             ".r................r.",
@@ -1568,11 +1568,11 @@ local function BuildUI()
             "...RrttrrrrrrrrrR...",
             "..RrtrrrrrrrrrrrrR..",
             "..RrrrrrrrrrrrrrrR..",
-            "..RrwwwrrrrrrwwwrR..",
-            "..RrwwwwrrrrwwwwrR..",
-            "..RrrwwwrrrrwwwrrR..",
+            "..Rr...rrrrrr...rR..",
+            "..Rr....rrrr....rR..",
+            "..Rrr...rrrr...rrR..",
             "..RrrrrrrrrrrrrrrR..",
-            "...RrrrrrwwrrrrrR...",
+            "...Rrrrrr..rrrrrR...",
             "...RRrrrrrrrrrrRR...",
             ".....RrrrrrrrrR.....",
             "....RRrRrrrrRrRR....",
@@ -2220,99 +2220,167 @@ local function BuildUI()
         -- the cover wears the theme's first sprite like a sticker
         addSpot(heroIcon, 1, UDim2.new(1, -11, 0, -6), 1)
 
-        -- Keybind list: a card under the iPod, as wide as it, naming what is switched on and its key,
-        -- two to a line. It hangs off root, not the iPod, so it stays in place while the iPod is put
-        -- away, and it is re-tinted with everything else when the theme changes.
-        do
-            local PAD, HEAD, ROW, GAP = 8, 22, 20, 6
-            local DROP = 18   -- from the shell's bottom edge to the card: clears the case lip and the shadow
-            local card = Instance.new("Frame")
-            card.BackgroundColor3 = PAL.panel
-            card.BorderSizePixel = 0
-            card.ZIndex = 3
-            card.Visible = false
-            card.Parent = root
-            corner(card, 12)
-            stroke(card, PAL.accent1, 1.4)
-            pad(card, PAD)
-            -- heading: the theme's first sprite as a sticker, then the title
-            local sticker = Instance.new("Frame")
-            sticker.Size = UDim2.fromOffset(16, 16)
-            sticker.BackgroundTransparency = 1
-            sticker.Parent = card
-            addSpot(sticker, 1, UDim2.new(), 1)
-            local function text(parent, value, font, size, color)
-                local t = Instance.new("TextLabel")
-                t.BackgroundTransparency = 1
-                t.BorderSizePixel = 0
-                t.Text = value
-                t.Font = font; t.TextSize = size
-                t.TextColor3 = color
-                t.TextXAlignment = Enum.TextXAlignment.Left
-                t.Parent = parent
-                return t
-            end
-            local title = text(card, "keybinds", FONT_BOLD, 11, PAL.accent2)
-            title.Position = UDim2.fromOffset(22, 0)
-            title.Size = UDim2.new(1, -22, 0, 16)
-            local cells = {}
-            -- rows is a list of { name, key }; key may be nil. An empty list hides the card.
-            function window:SetKeybindList(rows)
-                for _, cell in ipairs(cells) do cell:Destroy() end
-                cells = {}
-                for i, entry in ipairs(rows) do
-                    local column, line = (i - 1) % 2, math.floor((i - 1) / 2)
-                    local cell = Instance.new("Frame")
-                    cell.Size = UDim2.new(0.5, -GAP, 0, ROW)
-                    cell.Position = UDim2.new(column * 0.5, column * GAP, 0, HEAD + line * (ROW + GAP))
-                    cell.BackgroundTransparency = 1
-                    cell.Parent = card
-                    local name = text(cell, entry[1], FONT, 12, PAL.text)
-                    name.Size = UDim2.new(1, 0, 1, 0)
-                    if entry[2] then
-                        local key = text(cell, entry[2], FONT_BOLD, 10, PAL.accent2)
-                        key.AutomaticSize = Enum.AutomaticSize.X
-                        key.AnchorPoint = Vector2.new(1, 0.5)
-                        key.Position = UDim2.new(1, 0, 0.5, 0)
-                        key.Size = UDim2.fromOffset(0, 16)
-                        key.BackgroundTransparency = 0
-                        key.BackgroundColor3 = PAL.soft
-                        corner(key, 6)
-                        stroke(key, PAL.stroke, 1)
-                        local kp = Instance.new("UIPadding", key)
-                        kp.PaddingLeft = UDim.new(0, 6); kp.PaddingRight = UDim.new(0, 6)
-                    end
-                    cells[i] = cell
+        -- Keybind list: a card on the right edge of the screen naming what is switched on and its key.
+        -- It hangs off root, not the iPod, so it stays up while the iPod is put away, and it is
+        -- re-tinted with everything else when the theme changes.
+        local bindCard = Instance.new("Frame")
+        bindCard.AnchorPoint = Vector2.new(1, 0.5)
+        bindCard.Position = UDim2.new(1, -14, 0.5, 0)
+        bindCard.AutomaticSize = Enum.AutomaticSize.XY
+        bindCard.BackgroundColor3 = PAL.panel
+        bindCard.BorderSizePixel = 0
+        bindCard.ZIndex = 3
+        bindCard.Visible = false
+        bindCard.Parent = root
+        corner(bindCard, 12)
+        stroke(bindCard, PAL.accent1, 1.4)
+        pad(bindCard, 8)
+        local bindLayout = Instance.new("UIListLayout", bindCard)
+        bindLayout.Padding = UDim.new(0, 4)
+        bindLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        bindLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        -- one line of the card: its children sit side by side and it is as wide as they are
+        local function bindLine(order)
+            local line = Instance.new("Frame")
+            line.AutomaticSize = Enum.AutomaticSize.X
+            line.Size = UDim2.fromOffset(0, 18)
+            line.BackgroundTransparency = 1
+            line.LayoutOrder = order
+            line.Parent = bindCard
+            local l = Instance.new("UIListLayout", line)
+            l.FillDirection = Enum.FillDirection.Horizontal
+            l.VerticalAlignment = Enum.VerticalAlignment.Center
+            l.SortOrder = Enum.SortOrder.LayoutOrder
+            l.Padding = UDim.new(0, 6)
+            return line
+        end
+        local function bindText(line, order, text, font, size, color)
+            local t = Instance.new("TextLabel")
+            t.AutomaticSize = Enum.AutomaticSize.X
+            t.Size = UDim2.new(0, 0, 0, 16)
+            t.BackgroundTransparency = 1
+            t.BorderSizePixel = 0
+            t.Text = text
+            t.Font = font; t.TextSize = size
+            t.TextColor3 = color
+            t.LayoutOrder = order
+            t.Parent = line
+            return t
+        end
+        -- heading: the theme's first sprite as a sticker, then the title
+        local bindHead = bindLine(0)
+        local bindSticker = Instance.new("Frame")
+        bindSticker.Size = UDim2.fromOffset(16, 16)
+        bindSticker.BackgroundTransparency = 1
+        bindSticker.LayoutOrder = 1
+        bindSticker.Parent = bindHead
+        addSpot(bindSticker, 1, UDim2.new(), 1)
+        bindText(bindHead, 2, "keybinds", FONT_BOLD, 11, PAL.accent2)
+        local bindRows = {}
+        -- rows is a list of { name, key }; key may be nil. An empty list hides the card.
+        function window:SetKeybindList(rows)
+            for _, row in ipairs(bindRows) do row:Destroy() end
+            bindRows = {}
+            for i, entry in ipairs(rows) do
+                local row = bindLine(i)
+                bindText(row, 1, entry[1], FONT, 12, PAL.text)
+                if entry[2] then
+                    local key = bindText(row, 2, entry[2], FONT_BOLD, 10, PAL.accent2)
+                    key.BackgroundTransparency = 0
+                    key.BackgroundColor3 = PAL.soft
+                    corner(key, 6)
+                    stroke(key, PAL.stroke, 1)
+                    local kp = Instance.new("UIPadding", key)
+                    kp.PaddingLeft = UDim.new(0, 6); kp.PaddingRight = UDim.new(0, 6)
                 end
-                local lines = math.ceil(#rows / 2)
-                card.Size = UDim2.fromOffset(main.Size.X.Offset, PAD * 2 + HEAD + lines * (ROW + GAP) - GAP)
-                card.Visible = #rows > 0
+                bindRows[i] = row
             end
-            -- follows the iPod while it is out (so it moves with a drag) and keeps its resting place
-            -- while the iPod slides away, comes back or buzzes
-            track(RunServiceUI.RenderStepped:Connect(function()
-                if not card.Visible then return end
-                local at = (shown and not toggling) and main.Position or restPos
-                card.Position = UDim2.new(at.X.Scale, at.X.Offset, at.Y.Scale, at.Y.Offset + main.Size.Y.Offset + DROP)
-            end))
+            bindCard.Visible = #rows > 0
         end
 
-        -- Knocked-out marker for the script's ESP: the skull in a slot `px` screen pixels per sprite
-        -- pixel. The slot starts hidden and has no parent; each time it is made visible the skull pops in.
+        -- The tick played when a skull is stamped on. It is written here as a tiny WAV, so no sound asset
+        -- is needed: a 2.2 kHz blip with an overtone that dies away within a few hundredths of a second.
+        local function tickWav()
+            local RATE, LENGTH, FADE = 22050, 0.07, 0.012
+            local samples = {}
+            for i = 1, math.floor(RATE * LENGTH) do
+                local t = (i - 1) / RATE
+                local wave = (math.sin(2 * math.pi * 2200 * t) + 0.5 * math.sin(2 * math.pi * 3300 * t)) / 1.5
+                samples[i] = string.pack("<i2", math.floor(wave * math.exp(-t / FADE) * 26000))
+            end
+            local data = table.concat(samples)
+            -- 16-bit mono PCM
+            return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVEfmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, RATE, RATE * 2, 2, 16)
+                .. "data" .. string.pack("<I4", #data) .. data
+        end
+        local knockTick = Instance.new("Sound")
+        knockTick.Volume = 0.6
+        knockTick.Parent = root
+        do
+            local ok, err = pcall(function()
+                local path = THEME_FOLDER .. "/tick.wav"
+                if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
+                writefile(path, tickWav())
+                knockTick.SoundId = getcustomasset(path)
+            end)
+            if not ok then warn("[Sua] knock tick: " .. tostring(err)) end
+        end
+
+        -- Knocked-out marker for the script's ESP: the skull in a frame `px` screen pixels per sprite pixel,
+        -- centred on the point the script moves it to. Returns { Frame, Show, Hide }; the frame starts
+        -- hidden and has no parent.
+        -- Show(true) stamps it on: the tick plays and the skull flashes white as it slams down to size.
+        -- Hide(true) shrinks it away. Show(false) and Hide(false) switch it with no animation or sound.
         function window:CreateSkull(px)
             local slot = Instance.new("Frame")
+            slot.AnchorPoint = Vector2.new(0.5, 0.5)
             slot.Size = UDim2.fromOffset(#SKULL[1] * px, #SKULL * px)
             slot.BackgroundTransparency = 1
             slot.Visible = false
-            local skull = drawSprite(slot, SKULL, UDim2.fromScale(0.5, 0.5), px)
-            skull.AnchorPoint = Vector2.new(0.5, 0.5)
-            local pop = Instance.new("UIScale", skull)
-            slot:GetPropertyChangedSignal("Visible"):Connect(function()
-                if not slot.Visible then return end
-                pop.Scale = 0
-                TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-            end)
-            return slot
+            local art = drawSprite(slot, SKULL, UDim2.fromScale(0.5, 0.5), px)
+            art.AnchorPoint = Vector2.new(0.5, 0.5)
+            local pixels = {}
+            for _, pixel in ipairs(art:GetChildren()) do pixels[pixel] = pixel.BackgroundColor3 end
+            local size = Instance.new("UIScale", art)
+            local up = false
+            -- while it is up the skull breathes a little, like the heart on the wheel
+            local function breathe()
+                TweenService:Create(size, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Scale = 1.08}):Play()
+            end
+            local skull = { Frame = slot }
+            function skull:Show(animated)
+                up = true
+                slot.Visible = true
+                if not animated then
+                    size.Scale = 1
+                    breathe()
+                    return
+                end
+                game:GetService("SoundService"):PlayLocalSound(knockTick)
+                for pixel, own in pairs(pixels) do
+                    pixel.BackgroundColor3 = PAL.white
+                    TW(pixel, 0.3, {BackgroundColor3 = own}):Play()
+                end
+                size.Scale = 2
+                local slam = TweenService:Create(size, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1})
+                slam.Completed:Connect(function(state)
+                    if up and state == Enum.PlaybackState.Completed then breathe() end
+                end)
+                slam:Play()
+            end
+            function skull:Hide(animated)
+                up = false
+                if not animated then
+                    slot.Visible = false
+                    return
+                end
+                local shrink = TweenService:Create(size, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Scale = 0})
+                shrink.Completed:Connect(function()
+                    if not up then slot.Visible = false end
+                end)
+                shrink:Play()
+            end
+            return skull
         end
 
         -- Clear case, drawn behind the shell so only the part that wraps round its edge shows.
@@ -2486,7 +2554,7 @@ local function BuildUI()
             -- where the chains are tied on, and the iPod's side, both in the shell's own coordinates
             local ANCHOR_X, WALL_X = 360 + CASE_LIP + STRAP_REACH, 360 + CASE_LIP
             local function shellOrigin()
-                local screenSize, pos = root.AbsoluteSize, main.Position
+                local screenSize, pos = root.AbsoluteSize, pod.Position
                 return pos.X.Scale * screenSize.X + pos.X.Offset, pos.Y.Scale * screenSize.Y + pos.Y.Offset
             end
             -- drawn pieces follow a stick: where 0 = its top end, 0.5 = its middle, 1 = its bottom end
@@ -2613,7 +2681,7 @@ local function BuildUI()
             -- a move this big in one frame (first frame, a resize) carries the charms along instead of whipping them
             local CARRY_DISTANCE = 150
             track(RunServiceUI.RenderStepped:Connect(function(dt)
-                if not main.Visible then return end
+                if not pod.Visible then return end
                 local x0, y0 = shellOrigin()
                 local jx, jy = x0 + ANCHOR_X - pin.x, y0 + LOOP_Y - pin.y
                 if jx * jx + jy * jy > CARRY_DISTANCE * CARRY_DISTANCE then
@@ -3706,8 +3774,8 @@ local function BuildUI()
         gradient(barFill, {PAL.accent1, PAL.accent2}, 0)
 
         -- iPod rises straight up into its resting left-side position
-        main.Position = below(SHOWN_POS)
-        TweenService:Create(main, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = window._SHOWN_POS}):Play()
+        pod.Position = below(SHOWN_POS)
+        TweenService:Create(pod, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Position = window._SHOWN_POS}):Play()
         -- hold the toggle lock until the arrival buzz is over, so Hide can't fight it
         toggling = true
         task.delay(0.7, function()
