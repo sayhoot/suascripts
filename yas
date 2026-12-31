@@ -1440,84 +1440,6 @@ local function BuildUI()
         function window:Toggle()
             if shown then self:Hide() else self:Show() end
         end
-
-        -- Cracks in the glass: jagged lines running from the point of impact towards the edges, and a
-        -- short piece bridging each pair of neighbours near the centre, like a spider's web. `layer` is
-        -- w by h pixels. Every line ends inside it: a rotated frame is not clipped by its parent.
-        local function drawCracks(layer, w, h)
-            local hitX, hitY = w * (0.3 + 0.4 * math.random()), h * (0.25 + 0.4 * math.random())
-            local function line(x1, y1, x2, y2, thickness)
-                local f = Instance.new("Frame")
-                f.AnchorPoint = Vector2.new(0.5, 0.5)
-                f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
-                f.Size = UDim2.fromOffset(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2), thickness)
-                f.Rotation = math.deg(math.atan2(y2 - y1, x2 - x1))
-                f.BackgroundColor3 = Color3.fromRGB(235, 240, 250)
-                f.BackgroundTransparency = 0.15
-                f.BorderSizePixel = 0
-                f.Parent = layer
-            end
-            local RAYS, MAX_STEPS = 9, 12
-            local web = {}   -- where each crack's first piece ends
-            for ray = 1, RAYS do
-                local angle = (ray + 0.7 * (math.random() - 0.5)) / RAYS * 2 * math.pi
-                local x, y = hitX, hitY
-                for step = 1, MAX_STEPS do
-                    angle += (math.random() - 0.5) * 0.5
-                    local length = 18 + 30 * math.random()
-                    local nx, ny = x + math.cos(angle) * length, y + math.sin(angle) * length
-                    -- a piece that would leave the glass is cut off at the edge, and the crack ends there
-                    local keep = 1
-                    if nx < 0 then keep = math.min(keep, x / (x - nx)) end
-                    if nx > w then keep = math.min(keep, (w - x) / (nx - x)) end
-                    if ny < 0 then keep = math.min(keep, y / (y - ny)) end
-                    if ny > h then keep = math.min(keep, (h - y) / (ny - y)) end
-                    nx, ny = x + (nx - x) * keep, y + (ny - y) * keep
-                    line(x, y, nx, ny, step == 1 and 2 or 1)
-                    if step == 1 then web[ray] = { nx, ny } end
-                    x, y = nx, ny
-                    if keep < 1 then break end
-                end
-            end
-            for ray = 1, RAYS do
-                local a, b = web[ray], web[ray % RAYS + 1]
-                line(a[1], a[2], b[1], b[2], 1)
-            end
-        end
-
-        -- The iPod takes a hit: the glass cracks and it jolts, the display flickers and dies, then it
-        -- drops off the screen the way it does when it is put away. Yields until it has gone; the
-        -- caller unloads the UI afterwards. Does nothing if the iPod is put away or on its way.
-        local CRACK_INSET = 5   -- keeps the lines inside the glass's rounded corners (radius 16)
-        function window:Crash()
-            if toggling or not shown then return end
-            toggling = true
-            self:SetKeybindList({})
-            local glass = bezel.AbsoluteSize
-            local cracks = Instance.new("Frame")
-            cracks.Position = BEZEL_POS + UDim2.fromOffset(CRACK_INSET, CRACK_INSET)
-            cracks.Size = UDim2.fromOffset(glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
-            cracks.BackgroundTransparency = 1
-            cracks.ZIndex = 41   -- over the screen-off cover: the cracks stay when the display dies
-            cracks:SetAttribute("NoTheme", true)
-            drawCracks(cracks, glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
-            cracks.Parent = main
-            buzz()
-            -- seconds the display stays dark, then lit, in turn; it is left dark after the last pair
-            sleepCover.Visible = true
-            for _, pair in ipairs({ {0.05, 0.04}, {0.09, 0.03}, {0.04, 0.12}, {0.07, 0.05} }) do
-                sleepCover.BackgroundTransparency = 0
-                task.wait(pair[1])
-                sleepCover.BackgroundTransparency = 0.7
-                task.wait(pair[2])
-            end
-            sleepCover.BackgroundTransparency = 0
-            task.wait(0.25)
-            local drop = TweenService:Create(pod, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(pod.Position)})
-            drop:Play()
-            drop.Completed:Wait()
-            pod.Visible = false
-        end
         -- power button on the top edge: same as closing with the keybind
         sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), function() window:Hide() end)
 
@@ -2438,9 +2360,14 @@ local function BuildUI()
             end))
         end
 
-        -- The sound played when a skull is stamped on. It is written here as a small WAV, so no sound
-        -- asset is needed: a click on the very front, a low thud that drops in pitch, and a bright
-        -- two-note ring over it that carries for a quarter of a second.
+        -- Sounds are written here as small WAV files, so no sound asset is needed.
+        local function wavFile(rate, data)   -- 16-bit mono PCM
+            return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVEfmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, rate, rate * 2, 2, 16)
+                .. "data" .. string.pack("<I4", #data) .. data
+        end
+
+        -- The sound played when a skull is stamped on: a click on the very front, a low thud that
+        -- drops in pitch, and a bright two-note ring over it that carries for a quarter of a second.
         local function tickWav()
             local RATE, LENGTH = 44100, 0.32
             local TAU = 2 * math.pi
@@ -2457,22 +2384,221 @@ local function BuildUI()
                 local wave = (0.5 * click + 0.9 * thud + 0.55 * ring) * math.min(1, (LENGTH - t) / 0.02)
                 samples[i] = string.pack("<i2", math.floor(wave * 17000))
             end
-            local data = table.concat(samples)
-            -- 16-bit mono PCM
-            return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVEfmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, RATE, RATE * 2, 2, 16)
-                .. "data" .. string.pack("<I4", #data) .. data
+            return wavFile(RATE, table.concat(samples))
         end
-        local knockTick = Instance.new("Sound")
-        knockTick.Volume = 1
-        knockTick.Parent = root
-        do
+
+        -- Breaking glass, for window:Crash: the hit itself (a burst of noise over a low thump), a hiss
+        -- of fine debris, and a few dozen short high pings that start at scattered moments, as the
+        -- pieces ring and land.
+        local function shatterWav()
+            local RATE, LENGTH, PINGS = 44100, 0.7, 46
+            local TAU = 2 * math.pi
+            -- its own random numbers, so the sound is the same every time
+            local seed = 20240
+            local function rand()
+                seed = seed * 16807 % 2147483647
+                return seed / 2147483647
+            end
+            local count = math.floor(RATE * LENGTH)
+            local wave = table.create(count, 0)
+            local before = 0
+            for i = 1, count do
+                local t = (i - 1) / RATE
+                local noise = rand() * 2 - 1
+                -- pitch falls from 140 Hz to 50 Hz, written as a phase
+                local thump = math.sin(TAU * (50 * t + 2.7 * (1 - math.exp(-t / 0.03)))) * math.exp(-t / 0.05)
+                -- noise minus the sample before it keeps only its high, hissing part
+                wave[i] = 0.9 * noise * math.exp(-t / 0.012) + 0.7 * thump + 0.45 * (noise - before) * math.exp(-t / 0.09)
+                before = noise
+            end
+            for _ = 1, PINGS do
+                -- most pings come early; later ones are quieter
+                local start, pitch, ring = 0.01 + 0.45 * rand() ^ 1.6, 2200 + 7000 * rand(), 0.012 + 0.04 * rand()
+                local loud = (0.25 + 0.5 * rand()) * (1 - start / 0.6)
+                local first = math.floor(start * RATE)
+                -- after six times its ring time a ping is inaudible
+                for i = first + 1, math.min(count, first + math.floor(6 * ring * RATE)) do
+                    local t = (i - 1 - first) / RATE
+                    wave[i] += loud * math.sin(TAU * pitch * t) * math.exp(-t / ring)
+                end
+            end
+            -- scaled so the loudest sample just fits; the last 30 ms are faded out
+            local peak = 0
+            for i = 1, count do peak = math.max(peak, math.abs(wave[i])) end
+            local samples = table.create(count)
+            for i = 1, count do
+                local fade = math.min(1, (count - i) / (0.03 * RATE))
+                samples[i] = string.pack("<i2", math.floor(wave[i] / peak * 30000 * fade))
+            end
+            return wavFile(RATE, table.concat(samples))
+        end
+
+        -- Saves a WAV in the Sayhoot folder and returns a Sound that plays it. If the executor cannot
+        -- do that, the reason is printed and the Sound stays silent.
+        local function loadSound(file, wav)
+            local sound = Instance.new("Sound")
+            sound.Volume = 1
+            sound.Parent = root
             local ok, err = pcall(function()
-                local path = THEME_FOLDER .. "/knock.wav"
+                local path = THEME_FOLDER .. "/" .. file
                 if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
-                writefile(path, tickWav())
-                knockTick.SoundId = getcustomasset(path)
+                writefile(path, wav)
+                sound.SoundId = getcustomasset(path)
             end)
-            if not ok then warn("[Sua] knock tick: " .. tostring(err)) end
+            if not ok then warn("[Sua] " .. file .. ": " .. tostring(err)) end
+            return sound
+        end
+        local knockTick = loadSound("knock.wav", tickWav())
+        local shatterSound = loadSound("shatter.wav", shatterWav())
+
+        -- Cracks in the glass, drawn into `layer` (w by h pixels) round a random point of impact, which
+        -- is returned. From that point: chips of crushed glass; jagged cracks out to the edges that
+        -- thin and fade as they go; short hairlines splitting off them; and pieces bridging neighbouring
+        -- cracks in two rings, like a spider's web. Each line is a pale edge with a dark edge beside it,
+        -- and some catch the light. That is what reads as a break in glass and not as a drawn line, and
+        -- it keeps the cracks visible on a bright page as well as on the dark glass.
+        -- Every line stays within 2 px of the layer: a rotated frame is not clipped by its parent.
+        local function drawCracks(layer, w, h)
+            local PALE, DARK = Color3.fromRGB(240, 245, 255), Color3.fromRGB(8, 8, 14)
+            local hitX, hitY = w * (0.3 + 0.4 * math.random()), h * (0.25 + 0.4 * math.random())
+            local function strip(x, y, length, thickness, angle, color, transparency)
+                local f = Instance.new("Frame")
+                f.AnchorPoint = Vector2.new(0.5, 0.5)
+                f.Position = UDim2.fromOffset(x, y)
+                f.Size = UDim2.fromOffset(length, thickness)
+                f.Rotation = math.deg(angle)
+                f.BackgroundColor3 = color
+                f.BackgroundTransparency = transparency
+                f.BorderSizePixel = 0
+                f.Parent = layer
+            end
+            -- faint runs from 0 (a deep break) to 1 (a hairline)
+            local function line(x1, y1, x2, y2, thickness, faint)
+                local midX, midY, angle = (x1 + x2) / 2, (y1 + y2) / 2, math.atan2(y2 - y1, x2 - x1)
+                local length = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+                -- the dark edge lies right beside the pale one
+                local side = (thickness + 1) / 2
+                strip(midX - math.sin(angle) * side, midY + math.cos(angle) * side, length, 1, angle, DARK, 0.4 + 0.45 * faint)
+                local glint = math.random() < 0.25
+                strip(midX, midY, length, thickness, angle, PALE, glint and 0.05 or 0.3 + 0.5 * faint)
+            end
+            -- the end of a piece from (x, y) towards (nx, ny), cut off where it would leave the glass;
+            -- the third result is false when it was cut
+            local function reach(x, y, nx, ny)
+                local keep = 1
+                if nx < 0 then keep = math.min(keep, x / (x - nx)) end
+                if nx > w then keep = math.min(keep, (w - x) / (nx - x)) end
+                if ny < 0 then keep = math.min(keep, y / (y - ny)) end
+                if ny > h then keep = math.min(keep, (h - y) / (ny - y)) end
+                return x + (nx - x) * keep, y + (ny - y) * keep, keep == 1
+            end
+            local RAYS, MAX_STEPS = 9, 12
+            local inner, outer = {}, {}   -- where each crack's first and second pieces end
+            for ray = 1, RAYS do
+                local angle = (ray + 0.7 * (math.random() - 0.5)) / RAYS * 2 * math.pi
+                local x, y = hitX, hitY
+                for step = 1, MAX_STEPS do
+                    angle += (math.random() - 0.5) * 0.5
+                    local length = 18 + 30 * math.random()
+                    local nx, ny, whole = reach(x, y, x + math.cos(angle) * length, y + math.sin(angle) * length)
+                    local faint = math.min(1, (step - 1) / 8)
+                    line(x, y, nx, ny, step == 1 and 2 or 1, faint)
+                    if step == 1 then inner[ray] = { nx, ny } elseif step == 2 then outer[ray] = { nx, ny } end
+                    -- now and then a short hairline splits off to one side
+                    if step > 1 and math.random() < 0.3 then
+                        local off = angle + (math.random() < 0.5 and -1 or 1) * (0.5 + 0.5 * math.random())
+                        local short = 10 + 18 * math.random()
+                        local bx, by = reach(x, y, x + math.cos(off) * short, y + math.sin(off) * short)
+                        line(x, y, bx, by, 1, math.min(1, faint + 0.35))
+                    end
+                    x, y = nx, ny
+                    if not whole then break end
+                end
+            end
+            for ray = 1, RAYS do
+                local a, b = inner[ray], inner[ray % RAYS + 1]
+                line(a[1], a[2], b[1], b[2], 1, 0.2)
+                -- the outer ring is broken: only some neighbours are bridged
+                a, b = outer[ray], outer[ray % RAYS + 1]
+                if a and b and math.random() < 0.6 then line(a[1], a[2], b[1], b[2], 1, 0.6) end
+            end
+            for _ = 1, 8 do
+                local angle, length = math.random() * 2 * math.pi, 4 + 8 * math.random()
+                line(hitX, hitY, hitX + math.cos(angle) * length, hitY + math.sin(angle) * length, 2, 0)
+            end
+            return hitX, hitY
+        end
+
+        -- The iPod takes a hit: the glass cracks with the sound of it and the iPod jolts, the display
+        -- flickers and dies, then the iPod drops off the screen the way it does when it is put away.
+        -- Yields until it has gone; the caller unloads the UI afterwards. Does nothing if the iPod is
+        -- put away or on its way.
+        local CRACK_INSET = 7   -- keeps the lines and their dark edges inside the glass's rounded corners (radius 16)
+        function window:Crash()
+            if toggling or not shown then return end
+            toggling = true
+            self:SetKeybindList({})
+            local glass = bezel.AbsoluteSize
+            local cracks = Instance.new("Frame")
+            cracks.Position = BEZEL_POS + UDim2.fromOffset(CRACK_INSET, CRACK_INSET)
+            cracks.Size = UDim2.fromOffset(glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
+            cracks.BackgroundTransparency = 1
+            cracks.ZIndex = 41   -- over the screen-off cover: the cracks stay when the display dies
+            cracks:SetAttribute("NoTheme", true)
+            local hitX, hitY = drawCracks(cracks, glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
+
+            -- Damage to the display under the glass: a dark bruise round the impact and three stuck
+            -- columns of pixels. It sits under the screen-off cover, so it goes when the display dies.
+            local dead = Instance.new("Frame")
+            dead.Position, dead.Size = screen.Position, screen.Size
+            dead.BackgroundTransparency = 1
+            dead.ClipsDescendants = true
+            dead.ZIndex = 39
+            dead:SetAttribute("NoTheme", true)
+            local hit = UDim2.fromOffset(hitX + cracks.Position.X.Offset - screen.Position.X.Offset,
+                hitY + cracks.Position.Y.Offset - screen.Position.Y.Offset)
+            -- three see-through ovals, one inside the other, so it darkens towards the middle with
+            -- no hard edge: width, height, transparency
+            for _, oval in ipairs({ {84, 70, 0.8}, {60, 50, 0.7}, {36, 30, 0.5} }) do
+                local b = Instance.new("Frame")
+                b.AnchorPoint = Vector2.new(0.5, 0.5)
+                b.Position = hit
+                b.Size = UDim2.fromOffset(oval[1], oval[2])
+                b.BackgroundColor3 = Color3.fromRGB(6, 4, 10)
+                b.BackgroundTransparency = oval[3]
+                b.BorderSizePixel = 0
+                b.Parent = dead
+                corner(b, 100)   -- more than half its height: fully rounded
+            end
+            for i, color in ipairs({ Color3.fromRGB(255, 0, 200), Color3.fromRGB(0, 255, 220), Color3.fromRGB(60, 255, 60) }) do
+                local column = Instance.new("Frame")
+                -- kept clear of the display's rounded corners
+                column.Position = UDim2.new(0.1 + 0.8 * math.random(), 0, 0, 0)
+                column.Size = UDim2.new(0, i == 1 and 2 or 1, 1, 0)
+                column.BackgroundColor3 = color
+                column.BackgroundTransparency = 0.15
+                column.BorderSizePixel = 0
+                column.Parent = dead
+            end
+            dead.Parent = main
+            cracks.Parent = main
+
+            game:GetService("SoundService"):PlayLocalSound(shatterSound)
+            buzz()
+            -- seconds the display stays dark, then lit, in turn; it is left dark after the last pair
+            sleepCover.Visible = true
+            for _, pair in ipairs({ {0.05, 0.04}, {0.09, 0.03}, {0.04, 0.12}, {0.07, 0.05} }) do
+                sleepCover.BackgroundTransparency = 0
+                task.wait(pair[1])
+                sleepCover.BackgroundTransparency = 0.7
+                task.wait(pair[2])
+            end
+            sleepCover.BackgroundTransparency = 0
+            task.wait(0.25)
+            local drop = TweenService:Create(pod, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(pod.Position)})
+            drop:Play()
+            drop.Completed:Wait()
+            pod.Visible = false
         end
 
         -- Knocked-out marker for the script's ESP: the skull in a frame `px` screen pixels per sprite pixel,
