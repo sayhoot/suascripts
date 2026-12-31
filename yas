@@ -1443,7 +1443,7 @@ local function BuildUI()
 
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "✦", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "◉", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -1558,6 +1558,29 @@ local function BuildUI()
         }
         -- A theme is a hand-picked palette (pal), shell colours (pod: highlight, body, shade), six app
         -- colours (skins), a wallpaper pattern and its pixel sprites. charmText swaps the charms for lettering. hue and gamma re-tint the leftover detail colours.
+        -- knocked-out marker for the script's ESP: a round red skull with slanted eyes on crossed spikes
+        local SKULL = {
+            "r..................r",
+            ".r................r.",
+            "..rr............rr..",
+            "...rr.RRRRRRRR.rr...",
+            "....RRrrrrrrrrRR....",
+            "...RrttrrrrrrrrrR...",
+            "..RrtrrrrrrrrrrrrR..",
+            "..RrrrrrrrrrrrrrrR..",
+            "..RrwwwrrrrrrwwwrR..",
+            "..RrwwwwrrrrwwwwrR..",
+            "..RrrwwwrrrrwwwrrR..",
+            "..RrrrrrrrrrrrrrrR..",
+            "...RrrrrrwwrrrrrR...",
+            "...RRrrrrrrrrrrRR...",
+            ".....RrrrrrrrrR.....",
+            "....RRrRrrrrRrRR....",
+            "...rr.RRRRRRRR.rr...",
+            "..rr............rr..",
+            ".r................r.",
+            "r..................r",
+        }
         local THEMES = {
             {
                 loading = { "blowing bubblegum...", "brushing the bunny...", "ready ♡" },
@@ -2196,6 +2219,101 @@ local function BuildUI()
 
         -- the cover wears the theme's first sprite like a sticker
         addSpot(heroIcon, 1, UDim2.new(1, -11, 0, -6), 1)
+
+        -- Keybind list: a card under the iPod, as wide as it, naming what is switched on and its key,
+        -- two to a line. It hangs off root, not the iPod, so it stays in place while the iPod is put
+        -- away, and it is re-tinted with everything else when the theme changes.
+        do
+            local PAD, HEAD, ROW, GAP = 8, 22, 20, 6
+            local DROP = 18   -- from the shell's bottom edge to the card: clears the case lip and the shadow
+            local card = Instance.new("Frame")
+            card.BackgroundColor3 = PAL.panel
+            card.BorderSizePixel = 0
+            card.ZIndex = 3
+            card.Visible = false
+            card.Parent = root
+            corner(card, 12)
+            stroke(card, PAL.accent1, 1.4)
+            pad(card, PAD)
+            -- heading: the theme's first sprite as a sticker, then the title
+            local sticker = Instance.new("Frame")
+            sticker.Size = UDim2.fromOffset(16, 16)
+            sticker.BackgroundTransparency = 1
+            sticker.Parent = card
+            addSpot(sticker, 1, UDim2.new(), 1)
+            local function text(parent, value, font, size, color)
+                local t = Instance.new("TextLabel")
+                t.BackgroundTransparency = 1
+                t.BorderSizePixel = 0
+                t.Text = value
+                t.Font = font; t.TextSize = size
+                t.TextColor3 = color
+                t.TextXAlignment = Enum.TextXAlignment.Left
+                t.Parent = parent
+                return t
+            end
+            local title = text(card, "keybinds", FONT_BOLD, 11, PAL.accent2)
+            title.Position = UDim2.fromOffset(22, 0)
+            title.Size = UDim2.new(1, -22, 0, 16)
+            local cells = {}
+            -- rows is a list of { name, key }; key may be nil. An empty list hides the card.
+            function window:SetKeybindList(rows)
+                for _, cell in ipairs(cells) do cell:Destroy() end
+                cells = {}
+                for i, entry in ipairs(rows) do
+                    local column, line = (i - 1) % 2, math.floor((i - 1) / 2)
+                    local cell = Instance.new("Frame")
+                    cell.Size = UDim2.new(0.5, -GAP, 0, ROW)
+                    cell.Position = UDim2.new(column * 0.5, column * GAP, 0, HEAD + line * (ROW + GAP))
+                    cell.BackgroundTransparency = 1
+                    cell.Parent = card
+                    local name = text(cell, entry[1], FONT, 12, PAL.text)
+                    name.Size = UDim2.new(1, 0, 1, 0)
+                    if entry[2] then
+                        local key = text(cell, entry[2], FONT_BOLD, 10, PAL.accent2)
+                        key.AutomaticSize = Enum.AutomaticSize.X
+                        key.AnchorPoint = Vector2.new(1, 0.5)
+                        key.Position = UDim2.new(1, 0, 0.5, 0)
+                        key.Size = UDim2.fromOffset(0, 16)
+                        key.BackgroundTransparency = 0
+                        key.BackgroundColor3 = PAL.soft
+                        corner(key, 6)
+                        stroke(key, PAL.stroke, 1)
+                        local kp = Instance.new("UIPadding", key)
+                        kp.PaddingLeft = UDim.new(0, 6); kp.PaddingRight = UDim.new(0, 6)
+                    end
+                    cells[i] = cell
+                end
+                local lines = math.ceil(#rows / 2)
+                card.Size = UDim2.fromOffset(main.Size.X.Offset, PAD * 2 + HEAD + lines * (ROW + GAP) - GAP)
+                card.Visible = #rows > 0
+            end
+            -- follows the iPod while it is out (so it moves with a drag) and keeps its resting place
+            -- while the iPod slides away, comes back or buzzes
+            track(RunServiceUI.RenderStepped:Connect(function()
+                if not card.Visible then return end
+                local at = (shown and not toggling) and main.Position or restPos
+                card.Position = UDim2.new(at.X.Scale, at.X.Offset, at.Y.Scale, at.Y.Offset + main.Size.Y.Offset + DROP)
+            end))
+        end
+
+        -- Knocked-out marker for the script's ESP: the skull in a slot `px` screen pixels per sprite
+        -- pixel. The slot starts hidden and has no parent; each time it is made visible the skull pops in.
+        function window:CreateSkull(px)
+            local slot = Instance.new("Frame")
+            slot.Size = UDim2.fromOffset(#SKULL[1] * px, #SKULL * px)
+            slot.BackgroundTransparency = 1
+            slot.Visible = false
+            local skull = drawSprite(slot, SKULL, UDim2.fromScale(0.5, 0.5), px)
+            skull.AnchorPoint = Vector2.new(0.5, 0.5)
+            local pop = Instance.new("UIScale", skull)
+            slot:GetPropertyChangedSignal("Visible"):Connect(function()
+                if not slot.Visible then return end
+                pop.Scale = 0
+                TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+            end)
+            return slot
+        end
 
         -- Clear case, drawn behind the shell so only the part that wraps round its edge shows.
         -- It stays clear in every theme.
@@ -2891,8 +3009,12 @@ local function BuildUI()
                 t.TextColor3 = PAL.text
                 t.TextXAlignment = Enum.TextXAlignment.Left
                 t.Parent = f
-                local vLbl = Instance.new("TextLabel")
+                -- a text box, so the value can be typed as well as dragged
+                local vLbl = Instance.new("TextBox")
                 vLbl.BackgroundTransparency = 1
+                vLbl.BorderSizePixel = 0
+                vLbl.ClearTextOnFocus = true
+                vLbl.PlaceholderText = ""
                 vLbl.Size = UDim2.new(0, 70, 0, 14)
                 vLbl.Position = UDim2.new(1, -70, 0, 0)
                 vLbl.Font = FONT_BOLD; vLbl.TextSize = 11
@@ -2937,6 +3059,10 @@ local function BuildUI()
                     if o.Callback then pcall(o.Callback, val) end
                 end
                 render(el.CurrentValue)
+                vLbl.FocusLost:Connect(function()
+                    local typed = tonumber((vLbl.Text:gsub("[^%d%.%-]", "")))
+                    if typed then el:Set(typed) else render(el.CurrentValue) end
+                end)
                 local dragging = false
                 local function fromX(x)
                     local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
@@ -3213,14 +3339,20 @@ local function BuildUI()
                 btn.Parent = f
                 corner(btn, 6); local bs = stroke(btn, PAL.stroke, 1)
                 local listening = false
+                -- binds that are not keyboard keys: cleared, right mouse, middle mouse
+                local EXTRA_KEYS = { None = true, MouseButton2 = true, MouseButton3 = true }
                 function el:Set(k)
                     local n = kname(k)
-                    -- indexing Enum.KeyCode with an unknown name throws, so probe it
-                    local ok, code = pcall(function() return Enum.KeyCode[n] end)
-                    if not ok or not code then return end
+                    local value = n
+                    if not EXTRA_KEYS[n] then
+                        -- indexing Enum.KeyCode with an unknown name throws, so probe it
+                        local ok, code = pcall(function() return Enum.KeyCode[n] end)
+                        if not ok or not code then return end
+                        value = code
+                    end
                     self.CurrentKeybind = n
                     btn.Text = n
-                    if o.Callback then pcall(o.Callback, code) end
+                    if o.Callback then pcall(o.Callback, value) end
                 end
                 btn.MouseButton1Click:Connect(function()
                     if listening then return end
@@ -3230,19 +3362,26 @@ local function BuildUI()
                     TW(bs, 0.15, {Color = PAL.accent1, Thickness = 1.4}):Play()
                     local conn
                     conn = UIS.InputBegan:Connect(function(input)
+                        -- picked: a name to bind, false to cancel, nil for inputs that are ignored
+                        local picked
                         if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
-                            listening = false
-                            conn:Disconnect()
-                            TW(bs, 0.15, {Color = PAL.stroke, Thickness = 1}):Play()
                             if input.KeyCode == Enum.KeyCode.Escape then
-                                -- Escape cancels and keeps the old bind
-                                btn.Text = el.CurrentKeybind
+                                picked = false           -- Escape cancels and keeps the old bind
+                            elseif input.KeyCode == Enum.KeyCode.Backspace then
+                                picked = "None"          -- Backspace clears the bind
                             else
-                                el:Set(input.KeyCode.Name)
+                                picked = input.KeyCode.Name
                             end
-                            -- keep the guard up briefly so the rebind press doesn't fire its own binding
-                            task.delay(0.2, function() lib._rebinding = false end)
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+                            picked = input.UserInputType.Name
                         end
+                        if picked == nil then return end
+                        listening = false
+                        conn:Disconnect()
+                        TW(bs, 0.15, {Color = PAL.stroke, Thickness = 1}):Play()
+                        if picked then el:Set(picked) else btn.Text = el.CurrentKeybind end
+                        -- keep the guard up briefly so the rebind press doesn't fire its own binding
+                        task.delay(0.2, function() lib._rebinding = false end)
                     end)
                     track(conn)
                 end)
@@ -3250,10 +3389,29 @@ local function BuildUI()
                 return el
             end
 
+            local HUES = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,    Color3.fromRGB(255, 0, 0)),
+                ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+                ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+                ColorSequenceKeypoint.new(0.5,  Color3.fromRGB(0, 255, 255)),
+                ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+                ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+                ColorSequenceKeypoint.new(1,    Color3.fromRGB(255, 0, 0)),
+            })
+            local PRESETS = {
+                Color3.fromRGB(255, 60, 60), Color3.fromRGB(255, 150, 50), Color3.fromRGB(255, 225, 70),
+                Color3.fromRGB(80, 255, 120), Color3.fromRGB(70, 220, 255), Color3.fromRGB(90, 130, 255),
+                Color3.fromRGB(255, 120, 200), Color3.fromRGB(255, 255, 255),
+            }
+            -- closes the picker that is open on this page; opening one closes the other,
+            -- so the page never grows by more than one picker
+            local closeOpenPicker
+
             function tab:CreateColorPicker(o)
                 local el = { Type = "ColorPicker", Color = o.Color or Color3.new(1, 1, 1) }
+                local ROW_H, BODY_H = 36, 136
                 local f = Instance.new("Frame")
-                f.Size = UDim2.new(1, 0, 0, 36)
+                f.Size = UDim2.new(1, 0, 0, ROW_H)
                 f.BackgroundColor3 = PAL.panel
                 f.BorderSizePixel = 0
                 f.ClipsDescendants = true
@@ -3267,165 +3425,178 @@ local function BuildUI()
                 cpGrad.Rotation = 90
                 local top = Instance.new("TextButton")
                 top.BackgroundTransparency = 1
-                top.Size = UDim2.new(1, 0, 0, 36)
+                top.Size = UDim2.new(1, 0, 0, ROW_H)
                 top.Text = ""; top.AutoButtonColor = false
                 top.Parent = f
                 local tpp = Instance.new("UIPadding", top)
                 tpp.PaddingLeft = UDim.new(0, 10); tpp.PaddingRight = UDim.new(0, 10)
                 local t = Instance.new("TextLabel")
                 t.BackgroundTransparency = 1
-                t.Size = UDim2.new(1, -44, 1, 0)
+                t.Size = UDim2.new(1, -50, 1, 0)
                 t.Text = o.Name
                 t.Font = FONT; t.TextSize = 12
                 t.TextColor3 = PAL.text
                 t.TextXAlignment = Enum.TextXAlignment.Left
                 t.Parent = top
+                -- the swatch is the same size and place as a toggle's switch, so the rows line up
                 local sw = Instance.new("Frame")
-                sw.Size = UDim2.new(0, 26, 0, 20)
+                sw.Size = UDim2.new(0, 38, 0, 20)
+                sw.Position = UDim2.new(1, -38, 0.5, -10)
                 sw:SetAttribute("NoTheme", true)
-                sw.Position = UDim2.new(1, -30, 0.5, -10)
-                sw.BackgroundColor3 = el.Color
                 sw.BorderSizePixel = 0
                 sw.Parent = top
-                corner(sw, 5); stroke(sw, PAL.text, 1, 0.5)
+                corner(sw, 10); stroke(sw, PAL.text, 1, 0.5)
+                local swRainbow = gradient(sw, HUES, 0)
+
                 local body2 = Instance.new("Frame")
-                body2.Size = UDim2.new(1, -16, 0, 96)
-                body2.Position = UDim2.new(0, 8, 0, 40)
+                body2.Size = UDim2.new(1, -20, 0, BODY_H - 10)
+                body2.Position = UDim2.new(0, 10, 0, ROW_H + 2)
                 body2.BackgroundTransparency = 1
                 body2.Visible = false
                 body2.Parent = f
-                -- HSV square
+                -- saturation / brightness square, as wide as the row
                 local square = Instance.new("Frame")
-                square.Size = UDim2.new(0, 140, 0, 90)
-                square.Position = UDim2.new(0, 0, 0, 0)
+                square.Size = UDim2.new(1, 0, 0, 78)
                 square:SetAttribute("NoTheme", true)
-                square.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
                 square.BorderSizePixel = 0
                 square.Parent = body2
-                corner(square, 5)
+                corner(square, 6)
                 local whiteFade = Instance.new("Frame")
                 whiteFade.Size = UDim2.new(1, 0, 1, 0)
                 whiteFade.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
                 whiteFade.BorderSizePixel = 0
                 whiteFade.Parent = square
-                corner(whiteFade, 5)
+                corner(whiteFade, 6)
                 local wg = Instance.new("UIGradient", whiteFade)
-                wg.Transparency = NumberSequence.new(0, 1); wg.Rotation = 0
+                wg.Transparency = NumberSequence.new(0, 1)
                 local blackFade = Instance.new("Frame")
                 blackFade.Size = UDim2.new(1, 0, 1, 0)
                 blackFade.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
                 blackFade.BorderSizePixel = 0
                 blackFade.Parent = square
-                corner(blackFade, 5)
+                corner(blackFade, 6)
                 local bg2 = Instance.new("UIGradient", blackFade)
                 bg2.Transparency = NumberSequence.new(1, 0); bg2.Rotation = 90
+                -- the knob shows the colour under it; its ring turns dark over the pale corner
                 local svKnob = Instance.new("Frame")
-                svKnob.Size = UDim2.new(0, 9, 0, 9)
+                svKnob.Size = UDim2.new(0, 12, 0, 12)
                 svKnob.AnchorPoint = Vector2.new(0.5, 0.5)
-                svKnob.BackgroundColor3 = PAL.white
                 svKnob.BorderSizePixel = 0
-                svKnob.ZIndex = 5
+                svKnob.ZIndex = 2
                 svKnob.Parent = square
-                corner(svKnob, 5); stroke(svKnob, PAL.text, 1, 0.3)
-                -- Hue bar
+                corner(svKnob, 6)
+                local svRing = stroke(svKnob, Color3.fromRGB(255, 255, 255), 2)
+                -- hue bar under the square
                 local hueBar = Instance.new("Frame")
-                hueBar.Size = UDim2.new(0, 14, 0, 90)
-                hueBar.Position = UDim2.new(0, 150, 0, 0)
-                hueBar.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+                hueBar.Size = UDim2.new(1, 0, 0, 12)
+                hueBar.Position = UDim2.new(0, 0, 0, 86)
+                hueBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
                 hueBar:SetAttribute("NoTheme", true)
                 hueBar.BorderSizePixel = 0
                 hueBar.Parent = body2
-                corner(hueBar, 5)
-                local hg = Instance.new("UIGradient", hueBar)
-                hg.Rotation = 90
-                hg.Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0,    Color3.fromRGB(255, 0, 0)),
-                    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
-                    ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
-                    ColorSequenceKeypoint.new(0.5,  Color3.fromRGB(0, 255, 255)),
-                    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
-                    ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
-                    ColorSequenceKeypoint.new(1,    Color3.fromRGB(255, 0, 0)),
-                })
+                corner(hueBar, 6)
+                gradient(hueBar, HUES, 0)
                 local hueKnob = Instance.new("Frame")
-                hueKnob.Size = UDim2.new(1, 4, 0, 4)
-                hueKnob.AnchorPoint = Vector2.new(0, 0.5)
-                hueKnob.Position = UDim2.new(0, -2, 0, 0)
-                hueKnob.BackgroundColor3 = PAL.white
+                hueKnob.Size = UDim2.new(0, 8, 1, 6)
+                hueKnob.AnchorPoint = Vector2.new(0.5, 0.5)
                 hueKnob.BorderSizePixel = 0
+                hueKnob.ZIndex = 2
                 hueKnob.Parent = hueBar
-                corner(hueKnob, 2); stroke(hueKnob, PAL.text, 1, 0.3)
-                -- RGB rainbow toggle baked in
-                local rgbBtn
+                corner(hueKnob, 4); stroke(hueKnob, Color3.fromRGB(255, 255, 255), 2)
+                -- bottom row: quick colours on the left, rainbow switch on the right
+                local presetRow = Instance.new("Frame")
+                presetRow.Size = UDim2.new(1, 0, 0, 20)
+                presetRow.Position = UDim2.new(0, 0, 0, 106)
+                presetRow.BackgroundTransparency = 1
+                presetRow.Parent = body2
+
                 local rgbOn = o.RGBValue == true
+                local h, sv, vv = Color3.toHSV(el.Color)
+                local function refresh()
+                    el.Color = Color3.fromHSV(h, sv, vv)
+                    square.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+                    svKnob.Position = UDim2.new(sv, 0, 1 - vv, 0)
+                    svKnob.BackgroundColor3 = el.Color
+                    svRing.Color = (sv < 0.35 and vv > 0.7) and Color3.fromRGB(60, 60, 60) or Color3.fromRGB(255, 255, 255)
+                    hueKnob.Position = UDim2.new(h, 0, 0.5, 0)
+                    hueKnob.BackgroundColor3 = square.BackgroundColor3
+                    -- while rainbow is on the swatch shows the rainbow instead of the picked colour
+                    swRainbow.Enabled = rgbOn
+                    sw.BackgroundColor3 = rgbOn and Color3.fromRGB(255, 255, 255) or el.Color
+                end
+                function el:Set(c)
+                    if typeof(c) ~= "Color3" then return end
+                    local nh, ns, nv = Color3.toHSV(c)
+                    -- greys carry no hue, so the hue bar keeps its place for them
+                    if ns > 0 and nv > 0 then h = nh end
+                    sv, vv = ns, nv
+                    refresh()
+                    if o.Callback then pcall(o.Callback, el.Color) end
+                end
+
+                for i, c in ipairs(PRESETS) do
+                    local dot = Instance.new("TextButton")
+                    dot.Size = UDim2.new(0, 18, 0, 18)
+                    dot.Position = UDim2.new(0, (i - 1) * 23, 0.5, -9)
+                    dot.BackgroundColor3 = c
+                    dot:SetAttribute("NoTheme", true)
+                    dot.BorderSizePixel = 0
+                    dot.Text = ""; dot.AutoButtonColor = false
+                    dot.Parent = presetRow
+                    corner(dot, 9); stroke(dot, Color3.fromRGB(0, 0, 0), 1, 0.75)
+                    dot.MouseButton1Click:Connect(function() el:Set(c) end)
+                end
+
                 if o.RGBToggle then
-                    rgbBtn = Instance.new("TextButton")
-                    rgbBtn.Size = UDim2.new(0, 76, 0, 24)
-                    rgbBtn.Position = UDim2.new(0, 174, 0, 2)
-                    rgbBtn.BackgroundColor3 = rgbOn and PAL.accent1 or PAL.panel
+                    local rgbBtn = Instance.new("TextButton")
+                    rgbBtn.Size = UDim2.new(0, 76, 0, 20)
+                    rgbBtn.Position = UDim2.new(1, -76, 0, 0)
                     rgbBtn.BorderSizePixel = 0
-                    rgbBtn.Text = rgbOn and "RGB On" or "RGB"
-                    rgbBtn.TextColor3 = rgbOn and PAL.white or PAL.text
+                    rgbBtn.Text = "Rainbow"
                     rgbBtn.Font = FONT_BOLD; rgbBtn.TextSize = 11
                     rgbBtn.AutoButtonColor = false
-                    rgbBtn.Parent = body2
-                    corner(rgbBtn, 6); stroke(rgbBtn, PAL.stroke, 1)
+                    rgbBtn.BackgroundColor3 = rgbOn and PAL.accent1 or PAL.panel
+                    rgbBtn.TextColor3 = rgbOn and PAL.white or PAL.text
+                    rgbBtn.Parent = presetRow
+                    corner(rgbBtn, 10); stroke(rgbBtn, PAL.stroke, 1)
                     el.RGBValue = rgbOn
-                    rgbBtn.MouseButton1Click:Connect(function()
-                        rgbOn = not rgbOn
-                        el.RGBValue = rgbOn
+                    function el:SetRGB(on)
+                        rgbOn = on and true or false
+                        self.RGBValue = rgbOn
                         TW(rgbBtn, 0.2, {
                             BackgroundColor3 = rgbOn and PAL.accent1 or PAL.panel,
                             TextColor3 = rgbOn and PAL.white or PAL.text,
                         }):Play()
-                        rgbBtn.Text = rgbOn and "RGB On" or "RGB"
+                        refresh()
+                    end
+                    rgbBtn.MouseButton1Click:Connect(function()
+                        el:SetRGB(not rgbOn)
                         if o.RGBCallback then pcall(o.RGBCallback, rgbOn) end
                     end)
-                    function el:SetRGB(on)
-                        rgbOn = on and true or false
-                        self.RGBValue = rgbOn
-                        rgbBtn.BackgroundColor3 = rgbOn and PAL.accent1 or PAL.panel
-                        rgbBtn.TextColor3 = rgbOn and PAL.white or PAL.text
-                        rgbBtn.Text = rgbOn and "RGB On" or "RGB"
-                    end
-                end
-                local h, sv, vv = Color3.toHSV(el.Color)
-                local function refresh()
-                    square.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
-                    el.Color = Color3.fromHSV(h, sv, vv)
-                    sw.BackgroundColor3 = el.Color
-                    svKnob.Position = UDim2.new(sv, 0, 1 - vv, 0)
-                    hueKnob.Position = UDim2.new(0, -2, h, 0)
                 end
                 refresh()
-                function el:Set(c)
-                    if typeof(c) ~= "Color3" then return end
-                    h, sv, vv = Color3.toHSV(c)
-                    el.Color = c
-                    refresh()
-                    if o.Callback then pcall(o.Callback, c) end
-                end
+
                 local dSV, dHue = false, false
                 local function updSV(pos)
-                    local rx = math.clamp((pos.X - square.AbsolutePosition.X) / square.AbsoluteSize.X, 0, 1)
-                    local ry = math.clamp((pos.Y - square.AbsolutePosition.Y) / square.AbsoluteSize.Y, 0, 1)
-                    sv = rx; vv = 1 - ry; refresh()
+                    sv = math.clamp((pos.X - square.AbsolutePosition.X) / square.AbsoluteSize.X, 0, 1)
+                    vv = 1 - math.clamp((pos.Y - square.AbsolutePosition.Y) / square.AbsoluteSize.Y, 0, 1)
+                    refresh()
                     if o.Callback then pcall(o.Callback, el.Color) end
                 end
                 local function updHue(pos)
-                    local ry = math.clamp((pos.Y - hueBar.AbsolutePosition.Y) / hueBar.AbsoluteSize.Y, 0, 1)
-                    h = ry; refresh()
+                    h = math.clamp((pos.X - hueBar.AbsolutePosition.X) / hueBar.AbsoluteSize.X, 0, 1)
+                    refresh()
                     if o.Callback then pcall(o.Callback, el.Color) end
                 end
+                local function isPress(i)
+                    return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+                end
+                -- the page must not scroll under a finger that is dragging a colour
                 square.InputBegan:Connect(function(i)
-                    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                        dSV = true; updSV(i.Position)
-                    end
+                    if isPress(i) then dSV = true; page.ScrollingEnabled = false; updSV(i.Position) end
                 end)
                 hueBar.InputBegan:Connect(function(i)
-                    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                        dHue = true; updHue(i.Position)
-                    end
+                    if isPress(i) then dHue = true; page.ScrollingEnabled = false; updHue(i.Position) end
                 end)
                 track(UIS.InputChanged:Connect(function(i)
                     if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
@@ -3433,26 +3604,31 @@ local function BuildUI()
                     if dHue then updHue(i.Position) end
                 end))
                 track(UIS.InputEnded:Connect(function(i)
-                    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    if isPress(i) and (dSV or dHue) then
                         dSV = false; dHue = false
+                        page.ScrollingEnabled = true
                     end
                 end))
+
                 local isOpen = false
+                local function close()
+                    isOpen = false
+                    TW(f, 0.28, {Size = UDim2.new(1, 0, 0, ROW_H)}):Play()
+                    task.delay(0.3, function()
+                        if not isOpen then body2.Visible = false end
+                    end)
+                end
                 top.MouseButton1Click:Connect(function()
-                    isOpen = not isOpen
                     if isOpen then
-                        f.ZIndex = 20
-                        body2.Visible = true
-                        TW(f, 0.28, {Size = UDim2.new(1, 0, 0, 36 + 100)}):Play()
-                    else
-                        TW(f, 0.28, {Size = UDim2.new(1, 0, 0, 36)}):Play()
-                        task.delay(0.3, function()
-                            if not isOpen then
-                                f.ZIndex = 1
-                                body2.Visible = false
-                            end
-                        end)
+                        closeOpenPicker = nil
+                        close()
+                        return
                     end
+                    if closeOpenPicker then closeOpenPicker() end
+                    closeOpenPicker = close
+                    isOpen = true
+                    body2.Visible = true
+                    TW(f, 0.28, {Size = UDim2.new(1, 0, 0, ROW_H + BODY_H)}):Play()
                 end)
                 flagReg(o.Flag, el)
                 return el
