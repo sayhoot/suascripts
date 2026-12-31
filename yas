@@ -1443,9 +1443,139 @@ local function BuildUI()
         -- power button on the top edge: same as closing with the keybind
         sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), function() window:Hide() end)
 
+        -- glyphs for apps that have no drawing below; they cycle through this list
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
-        -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "◉", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪", ["Flame Skin"] = "✦" }
+        -- one drawing per known app, 12 by 12 pixels in a single colour: "w" is ink, "." is clear.
+        -- APP_ART_PX is the screen pixels per drawn pixel.
+        local APP_ART_PX = 3
+        local APP_ART = {
+            FlameLock = { -- flame
+                "......w.....",
+                ".....ww.....",
+                "....www..w..",
+                "....wwww.w..",
+                "...wwwww.ww.",
+                "..wwwwwwwww.",
+                "..wwwwwwwww.",
+                ".wwww..wwww.",
+                ".www....www.",
+                ".www....www.",
+                "..www..www..",
+                "...wwwwww...",
+            },
+            Character = { -- person
+                "....wwww....",
+                "...wwwwww...",
+                "...wwwwww...",
+                "...wwwwww...",
+                "....wwww....",
+                "............",
+                "...wwwwww...",
+                ".wwwwwwwwww.",
+                "wwwwwwwwwwww",
+                "wwwwwwwwwwww",
+                "wwwwwwwwwwww",
+                "............",
+            },
+            ESP = { -- eye
+                "............",
+                "............",
+                "...wwwwww...",
+                ".www....www.",
+                "www..ww..www",
+                "ww..wwww..ww",
+                "ww..wwww..ww",
+                "www..ww..www",
+                ".www....www.",
+                "...wwwwww...",
+                "............",
+                "............",
+            },
+            Macros = { -- lightning bolt
+                ".......www..",
+                "......www...",
+                ".....www....",
+                "....www.....",
+                "...wwwwwww..",
+                "..wwwwwww...",
+                ".....www....",
+                "....www.....",
+                "...www......",
+                "..www.......",
+                "..ww........",
+                "..w.........",
+            },
+            Configs = { -- folder
+                "............",
+                ".wwww.......",
+                "wwwwww......",
+                "wwwwwwwwwwww",
+                "w..........w",
+                "wwwwwwwwwwww",
+                "wwwwwwwwwwww",
+                "wwwwwwwwwwww",
+                "wwwwwwwwwwww",
+                ".wwwwwwwwww.",
+                "............",
+                "............",
+            },
+            ["Flame Skin"] = { -- sparkles
+                "....w.......",
+                "....w.......",
+                "...www......",
+                "..wwwww.....",
+                "wwwwwwwww...",
+                "..wwwww.....",
+                "...www...w..",
+                "....w....w..",
+                "....w..wwwww",
+                ".........w..",
+                ".........w..",
+                "............",
+            },
+            Themes = { -- paint roller
+                ".wwwwwwwww..",
+                "wwwwwwwwwww.",
+                "wwwwwwwwwww.",
+                ".wwwwwwwww.w",
+                "...........w",
+                ".....wwwwwww",
+                ".....w......",
+                "....www.....",
+                "....www.....",
+                "....www.....",
+                "....www.....",
+                "....www.....",
+            },
+            Music = { -- notes
+                "....wwwwwwww",
+                "....wwwwwwww",
+                "....ww....ww",
+                "....ww....ww",
+                "....ww....ww",
+                "....ww....ww",
+                "....ww....ww",
+                ".wwwww..wwww",
+                "wwwwww.wwwww",
+                "wwwwww.wwwww",
+                ".wwww...www.",
+                "............",
+            },
+            Settings = { -- gear
+                "....wwww....",
+                ".ww.wwww.ww.",
+                ".wwwwwwwwww.",
+                "..wwwwwwww..",
+                "wwww....wwww",
+                "wwww....wwww",
+                "wwww....wwww",
+                "wwww....wwww",
+                "..wwwwwwww..",
+                ".wwwwwwwwww.",
+                ".ww.wwww.ww.",
+                "....wwww....",
+            },
+        }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -3389,7 +3519,8 @@ local function BuildUI()
             end
             local skinIdx = ((idx - 1) % 6) + 1
             local skin = theme.skins[skinIdx]
-            local iconChar = APP_ICONS[name] or APP_ICONS_TXT[((idx - 1) % #APP_ICONS_TXT) + 1]
+            local art = APP_ART[name]
+            local iconChar = APP_ICONS_TXT[((idx - 1) % #APP_ICONS_TXT) + 1]
 
             -- App icon tile on home grid
             local appBtn = Instance.new("TextButton")
@@ -3461,7 +3592,22 @@ local function BuildUI()
             })
             glossG.Rotation = 90
 
+            -- colours one layer of the icon, whether it is a drawing or a glyph
+            local function ink(layer, color)
+                if art then
+                    for _, pixel in ipairs(layer:GetChildren()) do pixel.BackgroundColor3 = color end
+                else
+                    layer.TextColor3 = color
+                end
+            end
             local function glyph(yOffset, color, transparency)
+                if art then
+                    local drawing = drawSpriteCentred(iconFace, art, APP_ART_PX)
+                    drawing.Position = drawing.Position + UDim2.fromOffset(0, yOffset)
+                    for _, pixel in ipairs(drawing:GetChildren()) do pixel.BackgroundTransparency = transparency end
+                    ink(drawing, color)
+                    return drawing
+                end
                 local g = Instance.new("TextLabel")
                 g.BackgroundTransparency = 1
                 g.Size = UDim2.new(1, 0, 1, 0)
@@ -3612,7 +3758,7 @@ local function BuildUI()
                 local sk = theme.skins[skinIdx]
                 local shade = sk[2]:Lerp(Color3.new(0, 0, 0), 0.35)
                 iconShadow.BackgroundColor3 = shade
-                glyphShadow.TextColor3 = shade
+                ink(glyphShadow, shade)
                 iconFace.BackgroundColor3 = sk[1]
                 igrad.Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0,   sk[1]:Lerp(Color3.new(1, 1, 1), 0.25)),
