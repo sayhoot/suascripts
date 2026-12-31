@@ -93,7 +93,9 @@ local function BuildUI()
         return holder
     end
 
-    local lib = { Flags = {}, _rebinding = false }
+    -- ApiVersion is bumped, here and in the script, whenever something they call on each other changes;
+    -- the script refuses to start on a UI whose number differs from its own
+    local lib = { Flags = {}, _rebinding = false, ApiVersion = 1 }
 
     -- global-service connections the UI makes; Unload disconnects them
     local uiConns = {}
@@ -2230,6 +2232,7 @@ local function BuildUI()
         bindCard.BackgroundColor3 = PAL.panel
         bindCard.BorderSizePixel = 0
         bindCard.ZIndex = 3
+        bindCard.Active = true   -- a press on the card stays on the card instead of reaching the game
         bindCard.Visible = false
         bindCard.Parent = root
         corner(bindCard, 12)
@@ -2296,6 +2299,30 @@ local function BuildUI()
                 bindRows[i] = row
             end
             bindCard.Visible = #rows > 0
+        end
+
+        -- The card can be dragged anywhere. Like the iPod's drag, the press is read globally and matched
+        -- against the card's rectangle, so the labels inside it cannot swallow it.
+        do
+            local grabbed, startPos   -- mouse location and card position when the press began
+            track(UIS.InputBegan:Connect(function(i)
+                if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+                if not bindCard.Visible then return end
+                local at, size = Vector2.new(i.Position.X, i.Position.Y) - bindCard.AbsolutePosition, bindCard.AbsoluteSize
+                if at.X < 0 or at.Y < 0 or at.X > size.X or at.Y > size.Y then return end
+                grabbed, startPos = UIS:GetMouseLocation(), bindCard.Position
+            end))
+            track(UIS.InputEnded:Connect(function(i)
+                if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                    grabbed = nil
+                end
+            end))
+            track(UIS.InputChanged:Connect(function(i)
+                if not grabbed then return end
+                if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+                local d = UIS:GetMouseLocation() - grabbed
+                bindCard.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end))
         end
 
         -- The tick played when a skull is stamped on. It is written here as a tiny WAV, so no sound asset
