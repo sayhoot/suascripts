@@ -3218,6 +3218,9 @@ local function BuildUI()
             f.Size = UDim2.new(1, outset * 2, 1, outset * 2)
             f.BackgroundTransparency = 1
             f.ZIndex = 1
+            -- The case lies behind everything on the iPod, so a press that no button took ends here
+            -- instead of reaching the game: on the shell, the lip, a label, a slider, the home screen.
+            f.Active = true
             f:SetAttribute("NoTheme", true)
             f.Parent = behind
             corner(f, SHELL_RADIUS + outset)
