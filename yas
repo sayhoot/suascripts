@@ -2944,6 +2944,7 @@ local function BuildUI()
         end
         local knockTick = loadSound("knock.wav", tickWav())
         local shatterSound = loadSound("glassbreak.wav", fromBase64(GLASS_WAV))
+        shatterSound.Volume = 0.3   -- at full volume the recording comes as a jump scare
 
         -- Cracks in the glass, drawn into `layer` (w by h pixels) as pale hairlines, one pixel wide and
         -- mostly see-through, round a random point of impact. Fourteen cracks leave that point. Every
