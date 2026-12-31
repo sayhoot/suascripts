@@ -2325,15 +2325,24 @@ local function BuildUI()
             end))
         end
 
-        -- The tick played when a skull is stamped on. It is written here as a tiny WAV, so no sound asset
-        -- is needed: a 2.2 kHz blip with an overtone that dies away within a few hundredths of a second.
+        -- The sound played when a skull is stamped on. It is written here as a small WAV, so no sound
+        -- asset is needed: a click on the very front, a low thud that drops in pitch, and a bright
+        -- two-note ring over it that carries for a quarter of a second.
         local function tickWav()
-            local RATE, LENGTH, FADE = 22050, 0.07, 0.012
+            local RATE, LENGTH = 44100, 0.32
+            local TAU = 2 * math.pi
             local samples = {}
             for i = 1, math.floor(RATE * LENGTH) do
                 local t = (i - 1) / RATE
-                local wave = (math.sin(2 * math.pi * 2200 * t) + 0.5 * math.sin(2 * math.pi * 3300 * t)) / 1.5
-                samples[i] = string.pack("<i2", math.floor(wave * math.exp(-t / FADE) * 26000))
+                local click = math.sin(TAU * 6000 * t) * math.exp(-t / 0.002)
+                -- pitch falls from 170 Hz to 60 Hz; this is that sweep written as a phase
+                local thud = math.sin(TAU * (60 * t + 3.3 * (1 - math.exp(-t / 0.03)))) * math.exp(-t / 0.045)
+                local ring = math.sin(TAU * 1568 * t) * math.exp(-t / 0.07)
+                    + 0.6 * math.sin(TAU * 2349 * t) * math.exp(-t / 0.05)
+                    + 0.35 * math.sin(TAU * 4186 * t) * math.exp(-t / 0.02)
+                -- the last 20 ms are faded out so the file does not end on a step
+                local wave = (0.5 * click + 0.9 * thud + 0.55 * ring) * math.min(1, (LENGTH - t) / 0.02)
+                samples[i] = string.pack("<i2", math.floor(wave * 17000))
             end
             local data = table.concat(samples)
             -- 16-bit mono PCM
@@ -2341,11 +2350,11 @@ local function BuildUI()
                 .. "data" .. string.pack("<I4", #data) .. data
         end
         local knockTick = Instance.new("Sound")
-        knockTick.Volume = 0.6
+        knockTick.Volume = 1
         knockTick.Parent = root
         do
             local ok, err = pcall(function()
-                local path = THEME_FOLDER .. "/tick.wav"
+                local path = THEME_FOLDER .. "/knock.wav"
                 if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
                 writefile(path, tickWav())
                 knockTick.SoundId = getcustomasset(path)
