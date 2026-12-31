@@ -1445,7 +1445,7 @@ local function BuildUI()
 
         local APP_ICONS_TXT = {"♥", "✿", "♪", "⚡", "⚙", "✦", "♦", "❀"}
         -- glyph per known app; other tab names cycle through the list above
-        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "◉", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪" }
+        local APP_ICONS = { FlameLock = "♥", Character = "✿", ESP = "◉", Macros = "»", Settings = "❀", Configs = "❖", Themes = "♦", Music = "♪", ["Flame Skin"] = "✦" }
 
         -- Page transitions: the page on top slides across the full screen while the one
         -- underneath drifts a third of the way, so pages feel stacked like cards.
@@ -3384,7 +3384,8 @@ local function BuildUI()
             local idx = BUILT_IN_APPS[name]
             if not idx then
                 userTabs = userTabs + 1
-                idx = userTabs
+                -- the script's first six apps fill page one; later ones follow the two built-in apps on page two
+                idx = userTabs <= APPS_PER_PAGE and userTabs or userTabs + 2
             end
             local skinIdx = ((idx - 1) % 6) + 1
             local skin = theme.skins[skinIdx]
@@ -4094,7 +4095,9 @@ local function BuildUI()
                 btn.MouseButton1Click:Connect(function()
                     if listening then return end
                     listening = true
-                    lib._rebinding = true
+                    -- a token, not true: only the row that raised the guard may lower it again
+                    local token = {}
+                    lib._rebinding = token
                     btn.Text = "..."
                     TW(bs, 0.15, {Color = PAL.accent1, Thickness = 1.4}):Play()
                     local conn
@@ -4111,6 +4114,8 @@ local function BuildUI()
                             end
                         elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
                             picked = input.UserInputType.Name
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                            picked = false               -- a click anywhere cancels too, so a forgotten row cannot take the next key
                         end
                         if picked == nil then return end
                         listening = false
@@ -4118,7 +4123,9 @@ local function BuildUI()
                         TW(bs, 0.15, {Color = PAL.stroke, Thickness = 1}):Play()
                         if picked then el:Set(picked) else btn.Text = el.CurrentKeybind end
                         -- keep the guard up briefly so the rebind press doesn't fire its own binding
-                        task.delay(0.2, function() lib._rebinding = false end)
+                        task.delay(0.2, function()
+                            if lib._rebinding == token then lib._rebinding = false end
+                        end)
                     end)
                     track(conn)
                 end)
