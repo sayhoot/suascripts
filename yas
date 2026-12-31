@@ -95,7 +95,7 @@ local function BuildUI()
 
     -- ApiVersion is bumped, here and in the script, whenever something they call on each other changes;
     -- the script refuses to start on a UI whose number differs from its own
-    local lib = { Flags = {}, _rebinding = false, ApiVersion = 1 }
+    local lib = { Flags = {}, _rebinding = false, ApiVersion = 2 }
 
     -- global-service connections the UI makes; Unload disconnects them
     local uiConns = {}
@@ -1440,6 +1440,84 @@ local function BuildUI()
         function window:Toggle()
             if shown then self:Hide() else self:Show() end
         end
+
+        -- Cracks in the glass: jagged lines running from the point of impact towards the edges, and a
+        -- short piece bridging each pair of neighbours near the centre, like a spider's web. `layer` is
+        -- w by h pixels. Every line ends inside it: a rotated frame is not clipped by its parent.
+        local function drawCracks(layer, w, h)
+            local hitX, hitY = w * (0.3 + 0.4 * math.random()), h * (0.25 + 0.4 * math.random())
+            local function line(x1, y1, x2, y2, thickness)
+                local f = Instance.new("Frame")
+                f.AnchorPoint = Vector2.new(0.5, 0.5)
+                f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
+                f.Size = UDim2.fromOffset(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2), thickness)
+                f.Rotation = math.deg(math.atan2(y2 - y1, x2 - x1))
+                f.BackgroundColor3 = Color3.fromRGB(235, 240, 250)
+                f.BackgroundTransparency = 0.15
+                f.BorderSizePixel = 0
+                f.Parent = layer
+            end
+            local RAYS, MAX_STEPS = 9, 12
+            local web = {}   -- where each crack's first piece ends
+            for ray = 1, RAYS do
+                local angle = (ray + 0.7 * (math.random() - 0.5)) / RAYS * 2 * math.pi
+                local x, y = hitX, hitY
+                for step = 1, MAX_STEPS do
+                    angle += (math.random() - 0.5) * 0.5
+                    local length = 18 + 30 * math.random()
+                    local nx, ny = x + math.cos(angle) * length, y + math.sin(angle) * length
+                    -- a piece that would leave the glass is cut off at the edge, and the crack ends there
+                    local keep = 1
+                    if nx < 0 then keep = math.min(keep, x / (x - nx)) end
+                    if nx > w then keep = math.min(keep, (w - x) / (nx - x)) end
+                    if ny < 0 then keep = math.min(keep, y / (y - ny)) end
+                    if ny > h then keep = math.min(keep, (h - y) / (ny - y)) end
+                    nx, ny = x + (nx - x) * keep, y + (ny - y) * keep
+                    line(x, y, nx, ny, step == 1 and 2 or 1)
+                    if step == 1 then web[ray] = { nx, ny } end
+                    x, y = nx, ny
+                    if keep < 1 then break end
+                end
+            end
+            for ray = 1, RAYS do
+                local a, b = web[ray], web[ray % RAYS + 1]
+                line(a[1], a[2], b[1], b[2], 1)
+            end
+        end
+
+        -- The iPod takes a hit: the glass cracks and it jolts, the display flickers and dies, then it
+        -- drops off the screen the way it does when it is put away. Yields until it has gone; the
+        -- caller unloads the UI afterwards. Does nothing if the iPod is put away or on its way.
+        local CRACK_INSET = 5   -- keeps the lines inside the glass's rounded corners (radius 16)
+        function window:Crash()
+            if toggling or not shown then return end
+            toggling = true
+            self:SetKeybindList({})
+            local glass = bezel.AbsoluteSize
+            local cracks = Instance.new("Frame")
+            cracks.Position = BEZEL_POS + UDim2.fromOffset(CRACK_INSET, CRACK_INSET)
+            cracks.Size = UDim2.fromOffset(glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
+            cracks.BackgroundTransparency = 1
+            cracks.ZIndex = 41   -- over the screen-off cover: the cracks stay when the display dies
+            cracks:SetAttribute("NoTheme", true)
+            drawCracks(cracks, glass.X - 2 * CRACK_INSET, glass.Y - 2 * CRACK_INSET)
+            cracks.Parent = main
+            buzz()
+            -- seconds the display stays dark, then lit, in turn; it is left dark after the last pair
+            sleepCover.Visible = true
+            for _, pair in ipairs({ {0.05, 0.04}, {0.09, 0.03}, {0.04, 0.12}, {0.07, 0.05} }) do
+                sleepCover.BackgroundTransparency = 0
+                task.wait(pair[1])
+                sleepCover.BackgroundTransparency = 0.7
+                task.wait(pair[2])
+            end
+            sleepCover.BackgroundTransparency = 0
+            task.wait(0.25)
+            local drop = TweenService:Create(pod, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Position = below(pod.Position)})
+            drop:Play()
+            drop.Completed:Wait()
+            pod.Visible = false
+        end
         -- power button on the top edge: same as closing with the keybind
         sideButton(UDim2.new(1, -116, 0, -10), UDim2.new(0, 62, 0, 12), UDim2.new(0, 6, 0, 4), UDim2.new(0, 50, 0, 4), UDim2.fromOffset(0, 2), function() window:Hide() end)
 
@@ -2280,8 +2358,41 @@ local function BuildUI()
         addSpot(bindSticker, 1, UDim2.new(), 1)
         bindText(bindHead, 2, "keybinds", FONT_BOLD, 11, PAL.accent2)
         local bindRows = {}
-        -- rows is a list of { name, key }; key may be nil. An empty list hides the card.
+        -- The card fades in and out. bindFade runs from 1 (invisible) to 0 (shown) and every part of
+        -- the card follows it, each from its own resting transparency, which is noted the first time
+        -- the part is seen. Done by hand: a CanvasGroup would take one property but is drawn through
+        -- a texture, which is blurred at low graphics settings.
+        local bindFade = Instance.new("NumberValue")
+        bindFade.Value = 1
+        local function follow(part, property, fade)
+            local rest = part:GetAttribute("Rest" .. property)
+            if rest == nil then
+                rest = part[property]
+                part:SetAttribute("Rest" .. property, rest)
+            end
+            part[property] = rest + (1 - rest) * fade
+        end
+        local function applyFade(fade)
+            follow(bindCard, "BackgroundTransparency", fade)
+            for _, part in ipairs(bindCard:GetDescendants()) do
+                if part:IsA("GuiObject") then follow(part, "BackgroundTransparency", fade) end
+                if part:IsA("TextLabel") then follow(part, "TextTransparency", fade) end
+                if part:IsA("UIStroke") then follow(part, "Transparency", fade) end
+            end
+        end
+        track(bindFade.Changed:Connect(applyFade))
+        -- rows is a list of { name, key }; key may be nil. An empty list fades the card out, with the
+        -- rows it had still on it; anything else is drawn and faded in.
         function window:SetKeybindList(rows)
+            local fade = TW(bindFade, 0.2, {Value = #rows > 0 and 0 or 1})
+            fade:Play()
+            if #rows == 0 then
+                fade.Completed:Connect(function(state)
+                    -- not when a new list interrupted the fade
+                    if state == Enum.PlaybackState.Completed then bindCard.Visible = false end
+                end)
+                return
+            end
             for _, row in ipairs(bindRows) do row:Destroy() end
             bindRows = {}
             for i, entry in ipairs(rows) do
@@ -2298,7 +2409,9 @@ local function BuildUI()
                 end
                 bindRows[i] = row
             end
-            bindCard.Visible = #rows > 0
+            -- new rows are made fully opaque: bring them to where the fade is before they are seen
+            applyFade(bindFade.Value)
+            bindCard.Visible = true
         end
 
         -- The card can be dragged anywhere. Like the iPod's drag, the press is read globally and matched
