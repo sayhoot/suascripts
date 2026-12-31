@@ -2387,14 +2387,15 @@ local function BuildUI()
             return wavFile(RATE, table.concat(samples))
         end
 
-        -- Breaking glass, for window:Crash. No low thump and no clear notes. A hard, bright crack on
-        -- the very front; a crash of hiss whose loudness jumps every 2 ms, so it sounds like many
-        -- pieces and not like steam; and the shards, each a very short clink of two pitches that do
-        -- not harmonise. Most shards fall in the first quarter second; the last few come late and
-        -- ring longer, as pieces settle.
+        -- Breaking glass, for window:Crash. It is made of noise only, with no ringing tones: those
+        -- sound like chimes. A hard crack on the very front; a crash of hiss that is gone in a tenth
+        -- of a second, its loudness jumping every 1.5 ms so it sounds like many pieces and not like
+        -- steam; and the shards, each a burst of noise a few thousandths of a second long, passed
+        -- through a filter that lets one band of pitch through, so each has a colour but no note.
+        -- They crowd into the first tenth of a second and thin out over the next two.
         local function shatterWav()
-            local RATE, LENGTH, SHARDS, LATE = 44100, 0.9, 150, 10
-            local GRAIN = 88   -- samples in 2 ms
+            local RATE, LENGTH, SHARDS = 44100, 0.45, 260
+            local GRAIN = 66   -- samples in 1.5 ms
             local TAU = 2 * math.pi
             -- its own random numbers, so the sound is the same every time
             local seed = 20240
@@ -2404,35 +2405,42 @@ local function BuildUI()
             end
             local count = math.floor(RATE * LENGTH)
             local wave = table.create(count, 0)
-            local before, earlier, grain = 0, 0, 1
+            local before, grain = 0, 1
             for i = 1, count do
                 local t = (i - 1) / RATE
                 local noise = rand() * 2 - 1
-                if i % GRAIN == 1 then grain = 0.2 + 0.8 * rand() ^ 2 end
-                -- taking the two samples before it out of the noise leaves only the top of its range
-                local hiss = (noise - 2 * before + earlier) / 2
-                wave[i] = noise * math.exp(-t / 0.004) + 0.55 * hiss * grain * math.exp(-t / 0.13)
-                earlier, before = before, noise
+                if i % GRAIN == 1 then grain = 0.15 + 0.85 * rand() ^ 2 end
+                -- noise minus the sample before it: the low end is taken out
+                wave[i] = noise * math.exp(-t / 0.003) + 0.6 * (noise - before) * grain * math.exp(-t / 0.05)
+                before = noise
             end
-            for shard = 1, SHARDS do
-                local late = shard > SHARDS - LATE
-                local start = late and 0.3 + 0.45 * rand() or 0.005 + 0.4 * rand() ^ 2.2
-                local pitch = 2600 + 5200 * rand()
-                local ring = late and 0.03 + 0.03 * rand() or 0.004 + 0.012 * rand()
-                local loud = (0.15 + 0.5 * rand()) * (late and 0.5 or 1 - start)
-                local first = math.floor(start * RATE)
-                -- after five times its ring time a clink is inaudible
-                for i = first + 1, math.min(count, first + math.floor(5 * ring * RATE)) do
-                    local t = (i - 1 - first) / RATE
-                    wave[i] += loud * math.exp(-t / ring) * (math.sin(TAU * pitch * t) + 0.6 * math.sin(TAU * pitch * 1.47 * t))
+            for _ = 1, SHARDS do
+                local start = 0.002 + 0.3 * rand() ^ 2
+                -- the band's centre and width in Hz, and how long the burst lasts
+                local pitch, width, ring = 3000 + 7000 * rand(), 500 + 1500 * rand(), 0.001 + 0.004 * rand()
+                -- a two-pole resonator: each output is the input plus a1 times the output before it,
+                -- minus a2 times the one before that
+                local radius = math.exp(-math.pi * width / RATE)
+                local a1, a2 = 2 * radius * math.cos(TAU * pitch / RATE), radius * radius
+                local length = math.floor(5 * ring * RATE)
+                local burst, peak, y1, y2 = table.create(length), 0, 0, 0
+                for n = 1, length do
+                    local y = (rand() * 2 - 1) * math.exp(-(n - 1) / RATE / ring) + a1 * y1 - a2 * y2
+                    burst[n] = y
+                    y2, y1 = y1, y
+                    peak = math.max(peak, math.abs(y))
                 end
+                -- later shards are quieter; dividing by the burst's own peak evens out the filter's gain
+                local loud = (0.2 + 0.8 * rand() ^ 2) * (1 - start / 0.33) / peak
+                local first = math.floor(start * RATE)
+                for n = 1, math.min(length, count - first) do wave[first + n] += loud * burst[n] end
             end
-            -- scaled so the loudest sample just fits; the last 30 ms are faded out
+            -- scaled so the loudest sample just fits; the last 15 ms are faded out
             local peak = 0
             for i = 1, count do peak = math.max(peak, math.abs(wave[i])) end
             local samples = table.create(count)
             for i = 1, count do
-                local fade = math.min(1, (count - i) / (0.03 * RATE))
+                local fade = math.min(1, (count - i) / (0.015 * RATE))
                 samples[i] = string.pack("<i2", math.floor(wave[i] / peak * 30000 * fade))
             end
             return wavFile(RATE, table.concat(samples))
@@ -2454,21 +2462,22 @@ local function BuildUI()
             return sound
         end
         local knockTick = loadSound("knock.wav", tickWav())
-        local shatterSound = loadSound("glass.wav", shatterWav())
+        local shatterSound = loadSound("crash.wav", shatterWav())
 
-        -- Cracks in the glass, drawn into `layer` (w by h pixels) as plain pale lines round a random
-        -- point of impact. Fourteen cracks leave that point. Every other one is bright and runs to the
-        -- edge in long, nearly straight pieces, now and then forking; the ones between are fainter and
-        -- die out. All of them fade with distance. Three rings join neighbouring cracks close to the
-        -- impact, each with more gaps than the one inside it, and the impact itself is a knot of chips.
+        -- Cracks in the glass, drawn into `layer` (w by h pixels) as pale hairlines, one pixel wide and
+        -- mostly see-through, round a random point of impact. Fourteen cracks leave that point. Every
+        -- other one is the brighter kind and runs to the edge in long, almost straight pieces, now and
+        -- then forking; the ones between are fainter and die out. All of them fade with distance.
+        -- Three faint rings join neighbouring cracks close to the impact, each with more gaps than the
+        -- one inside it, and the impact itself is a small knot of chips.
         -- Every line ends inside the layer: a rotated frame is not clipped by its parent.
         local function drawCracks(layer, w, h)
             local hitX, hitY = w * (0.3 + 0.4 * math.random()), h * (0.25 + 0.4 * math.random())
-            local function line(x1, y1, x2, y2, thickness, transparency)
+            local function line(x1, y1, x2, y2, transparency)
                 local f = Instance.new("Frame")
                 f.AnchorPoint = Vector2.new(0.5, 0.5)
                 f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
-                f.Size = UDim2.fromOffset(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2), thickness)
+                f.Size = UDim2.fromOffset(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2), 1)
                 f.Rotation = math.deg(math.atan2(y2 - y1, x2 - x1))
                 f.BackgroundColor3 = Color3.fromRGB(238, 242, 250)
                 f.BackgroundTransparency = transparency
@@ -2493,23 +2502,25 @@ local function BuildUI()
                 -- every other crack runs to the edge and is bright; the ones between are fainter and
                 -- die out after a few pieces
                 local long = ray % 2 == 0
-                local dim = long and 0.1 + 0.15 * math.random() or 0.35 + 0.2 * math.random()
+                local dim = long and 0.4 + 0.15 * math.random() or 0.62 + 0.13 * math.random()
                 local x, y = hitX, hitY
                 for step = 1, long and MAX_STEPS or math.random(2, 4) do
-                    -- short pieces near the impact, where the web is tight; long, nearly straight
-                    -- ones further out
-                    angle += (math.random() - 0.5) * 0.24
-                    local length = step == 1 and 12 + 10 * math.random() or step <= RINGS and 16 + 20 * math.random() or 40 + 50 * math.random()
+                    -- short pieces near the impact, where the web is tight; long, almost straight
+                    -- ones further out, so a crack reads as one stroke and not as a chain of pieces
+                    local near = step <= RINGS
+                    angle += (math.random() - 0.5) * (near and 0.24 or 0.12)
+                    local length = step == 1 and 12 + 10 * math.random() or near and 16 + 20 * math.random() or 60 + 60 * math.random()
                     local nx, ny, whole = reach(x, y, x + math.cos(angle) * length, y + math.sin(angle) * length)
-                    local faded = math.min(0.8, dim + 0.06 * (step - 1))
-                    line(x, y, nx, ny, step <= 2 and 2 or 1, faded)
+                    -- fades with distance; each piece is also a touch brighter or dimmer than the last
+                    local faded = math.min(0.9, dim + 0.05 * (step - 1) + 0.12 * (math.random() - 0.5))
+                    line(x, y, nx, ny, faded)
                     ends[ray][step] = { nx, ny }
                     -- now and then a crack forks, and the fork runs a little way on its own
                     if step > RINGS and math.random() < 0.2 then
                         local off = angle + (math.random() < 0.5 and -1 or 1) * (0.35 + 0.25 * math.random())
                         local run = 30 + 30 * math.random()
                         local fx, fy = reach(nx, ny, nx + math.cos(off) * run, ny + math.sin(off) * run)
-                        line(nx, ny, fx, fy, 1, math.min(0.85, faded + 0.2))
+                        line(nx, ny, fx, fy, math.min(0.92, faded + 0.12))
                     end
                     x, y = nx, ny
                     if not whole then break end
@@ -2521,14 +2532,14 @@ local function BuildUI()
                 for ray = 1, RAYS do
                     local a, b = ends[ray][ring], ends[ray % RAYS + 1][ring]
                     if a and b and math.random() < 1.15 - 0.25 * ring then
-                        line(a[1], a[2], b[1], b[2], 1, 0.3 + 0.12 * ring)
+                        line(a[1], a[2], b[1], b[2], 0.62 + 0.08 * ring)
                     end
                 end
             end
             -- crushed glass at the point of impact
-            for _ = 1, 10 do
+            for _ = 1, 8 do
                 local angle, length = math.random() * 2 * math.pi, 3 + 6 * math.random()
-                line(hitX, hitY, hitX + math.cos(angle) * length, hitY + math.sin(angle) * length, 2, 0.1)
+                line(hitX, hitY, hitX + math.cos(angle) * length, hitY + math.sin(angle) * length, 0.45)
             end
         end
 
