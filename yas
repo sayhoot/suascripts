@@ -3509,21 +3509,27 @@ local function BuildUI()
 
         -- Rearranging apps, as on a phone: hold a tile and the tiles start to wiggle; drag one over
         -- another and it takes that place, on any page (hold it at the left or right edge to turn
-        -- the page). Done, or the wheel's centre or MENU button, ends it. The order is one list
-        -- that fills the pages six at a time; it is saved by app name and read back on the next run.
+        -- the page). Done, or the wheel's centre or MENU button, ends it; Reset puts every app back
+        -- in its default place. The order is one list that fills the pages six at a time; it is
+        -- saved by app name and read back on the next run.
         local apps = { editing = false }
         do
             local ORDER_FILE = THEME_FOLDER .. "/apps.txt"
+            -- where the apps are while nothing is saved, and where Reset puts them back
+            local DEFAULT_ORDER = { "FlameLock", "Flame Skin", "Character", "ESP", "Macros", "Themes", "Music", "Configs", "Settings" }
             local HOLD_TIME, HOLD_SLOP, EDGE_PX, EDGE_TIME = 0.5, 8, 22, 0.6
-            local savedSlots, savedCount = {}, 0
-            if isfile(ORDER_FILE) then
-                for name in string.gmatch(readfile(ORDER_FILE), "[^\n]+") do
-                    if not savedSlots[name] then
-                        savedCount = savedCount + 1
-                        savedSlots[name] = savedCount
+            -- app name -> its place in the order in use: the saved one, or else the default
+            local slots, slotCount
+            local function useOrder(names)
+                slots, slotCount = {}, 0
+                for _, name in ipairs(names) do
+                    if not slots[name] then
+                        slotCount = slotCount + 1
+                        slots[name] = slotCount
                     end
                 end
             end
+            useOrder(isfile(ORDER_FILE) and string.split(readfile(ORDER_FILE), "\n") or DEFAULT_ORDER)
             local order = {}   -- every app's tab, in home-screen order
             -- press: a tile held down but not picked up yet. drag: the tile in the hand.
             local press, drag = nil, nil
@@ -3535,18 +3541,42 @@ local function BuildUI()
             dragLayer.BackgroundTransparency = 1
             dragLayer.ZIndex = 5
             dragLayer.Parent = home
-            local doneBtn = Instance.new("TextButton")
-            doneBtn.Size = UDim2.new(0, 46, 0, 20)
-            doneBtn.Position = UDim2.new(1, -64, 0, 14)
-            doneBtn.BackgroundColor3 = PAL.white
-            doneBtn.Text = "Done"
-            doneBtn.TextColor3 = PAL.accent2
-            doneBtn.Font = FONT_BOLD; doneBtn.TextSize = 10
-            doneBtn.AutoButtonColor = false
-            doneBtn.ZIndex = 6
-            doneBtn.Visible = false
-            doneBtn.Parent = home
-            corner(doneBtn, 10); stroke(doneBtn, PAL.accent1, 1)
+            -- Done and Reset stand where the right end of the music card is; the card pulls back
+            -- by EDIT_ROOM to make room for them while the apps are being rearranged
+            local HERO_SIZE, EDIT_ROOM = hero.Size, 56
+            local SPRING = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            local function editButton(text, y)
+                local b = Instance.new("TextButton")
+                b.AnchorPoint = Vector2.new(0.5, 0.5)
+                b.Size = UDim2.new(0, 50, 0, 24)
+                b.Position = UDim2.new(1, -37, 0, y)
+                b.BackgroundColor3 = PAL.white
+                b.Text = text
+                b.TextColor3 = PAL.accent2
+                b.Font = FONT_BOLD; b.TextSize = 10
+                b.AutoButtonColor = false
+                b.ZIndex = 6
+                b.Visible = false
+                b.Parent = home
+                corner(b, 10); stroke(b, PAL.accent1, 1)
+                local zoom = Instance.new("UIScale", b)
+                zoom.Scale = 0
+                -- the pointer lifts the button a little, a press sinks it, letting go springs it back.
+                -- None of that once rearranging has ended and the button is shrinking away.
+                local function to(scale, spring)
+                    if not apps.editing then return end
+                    local tween = spring and TweenService:Create(zoom, SPRING, {Scale = scale}) or TW(zoom, 0.1, {Scale = scale})
+                    tween:Play()
+                end
+                b.MouseEnter:Connect(function() to(1.06) end)
+                b.MouseLeave:Connect(function() to(1) end)
+                b.MouseButton1Down:Connect(function() to(0.88) end)
+                b.MouseButton1Up:Connect(function() to(1, true) end)
+                return b, zoom
+            end
+            local doneBtn, doneZoom = editButton("Done", 22)
+            local resetBtn, resetZoom = editButton("Reset", 52)
+            local resetAskedAt = 0
 
             local function layout()
                 for slot, tb in ipairs(order) do
@@ -3555,10 +3585,11 @@ local function BuildUI()
                     item.Parent = homePage(math.ceil(slot / APPS_PER_PAGE))
                 end
             end
-            -- a new app goes to its saved place; one with no saved place follows the saved ones,
-            -- in its usual place among the others like it
+            -- a new app goes to its place in the order in use; one that order does not name
+            -- follows the ones it does, in its usual place among the others like it
             function apps.place(tab, name, usual)
-                tab._name, tab._key = name, savedSlots[name] or savedCount + usual
+                tab._name, tab._usual = name, usual
+                tab._key = slots[name] or slotCount + usual
                 local at = #order + 1
                 for i, other in ipairs(order) do
                     if tab._key < other._key then
@@ -3656,12 +3687,38 @@ local function BuildUI()
                 if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
                 writefile(ORDER_FILE, table.concat(names, "\n"))
             end
+            local function setEditing(on)
+                apps.editing = on
+                wiggle(on)
+                TW(hero, 0.3, {Size = on and HERO_SIZE - UDim2.fromOffset(EDIT_ROOM, 0) or HERO_SIZE}):Play()
+                resetAskedAt, resetBtn.Text = 0, "Reset"
+                for _, pair in ipairs({ { doneBtn, doneZoom }, { resetBtn, resetZoom } }) do
+                    local b, zoom = pair[1], pair[2]
+                    if on then
+                        b.Visible = true
+                        TweenService:Create(zoom, SPRING, {Scale = 1}):Play()
+                    else
+                        TW(zoom, 0.18, {Scale = 0}):Play()
+                        task.delay(0.2, function()
+                            if not apps.editing then b.Visible = false end
+                        end)
+                    end
+                end
+            end
             local function stopEdit()
                 if not apps.editing then return end
                 if drag then drop() end
-                apps.editing = false
-                wiggle(false)
-                doneBtn.Visible = false
+                setEditing(false)
+            end
+            -- every app back to its default place; the saved order goes, so a later change to the
+            -- default is followed too
+            local function resetOrder()
+                if drag then drop() end
+                useOrder(DEFAULT_ORDER)
+                for _, tb in ipairs(order) do tb._key = slots[tb._name] or slotCount + tb._usual end
+                table.sort(order, function(a, b) return a._key < b._key end)
+                layout()
+                if isfile(ORDER_FILE) then delfile(ORDER_FILE) end
             end
             local function isPress(input)
                 return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
@@ -3679,9 +3736,7 @@ local function BuildUI()
                 task.delay(HOLD_TIME, function()
                     if press ~= mine or window._current ~= home then return end
                     press = nil
-                    apps.editing = true
-                    wiggle(true)
-                    doneBtn.Visible = true
+                    setEditing(true)
                     pickUp(tab, mine.pos)
                 end)
             end
@@ -3698,6 +3753,20 @@ local function BuildUI()
                 if drag then drop() end
             end))
             doneBtn.MouseButton1Click:Connect(stopEdit)
+            resetBtn.MouseButton1Click:Connect(function()
+                -- the first click asks, a second within three seconds does it: Reset sits right
+                -- under Done, and one slip must not throw an arrangement away
+                local now = os.clock()
+                if now - resetAskedAt > 3 then
+                    resetAskedAt, resetBtn.Text = now, "Sure?"
+                    task.delay(3, function()
+                        if resetAskedAt == now then resetAskedAt, resetBtn.Text = 0, "Reset" end
+                    end)
+                    return
+                end
+                resetAskedAt, resetBtn.Text = 0, "Reset"
+                resetOrder()
+            end)
             centerBtn.MouseButton1Click:Connect(stopEdit)
             menuBtn.MouseButton1Click:Connect(stopEdit)
         end
@@ -5163,15 +5232,19 @@ local function BuildUI()
                 stroke(beadDot, PAL.white, 1.5)
             end
             local pill = Instance.new("TextLabel")
+            pill.AnchorPoint = Vector2.new(0.5, 0.5)   -- it grows and shrinks about its middle
             pill.Size = UDim2.new(0, 62, 0, 16)
-            pill.Position = UDim2.new(0, 72, 0.5, 18)
+            pill.Position = UDim2.new(0, 103, 0.5, 26)
             pill.BackgroundColor3 = PAL.white
             pill.BorderSizePixel = 0
             pill.Text = "equipped"
             pill.Font = FONT_BOLD; pill.TextSize = 9
             pill.TextColor3 = shade
+            pill.Visible = false
             pill.Parent = card
             corner(pill, 8)
+            local pillPop = Instance.new("UIScale", pill)
+            pillPop.Scale = 0
             local zoom = Instance.new("UIScale", card)
             card.MouseEnter:Connect(function() TW(zoom, 0.15, {Scale = 1.03}):Play() end)
             card.MouseLeave:Connect(function() TW(zoom, 0.15, {Scale = 1}):Play() end)
@@ -5181,14 +5254,17 @@ local function BuildUI()
                 if not isfolder(THEME_FOLDER) then makefolder(THEME_FOLDER) end
                 writefile(THEME_FILE, t.name)
             end)
-            cards[#cards + 1] = { theme = t, ring = ring, pill = pill }
+            cards[#cards + 1] = { theme = t, ring = ring, pill = pill, pop = pillPop }
         end
         function refreshCards()
             for _, c in ipairs(cards) do
                 local on = c.theme == theme
-                c.pill.Visible = on
-                c.ring.Thickness = on and 3 or 1.5
-                c.ring.Transparency = on and 0 or 0.4
+                local pop = on and TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+                    or TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                if on then c.pill.Visible = true end
+                TweenService:Create(c.pop, pop, {Scale = on and 1 or 0}):Play()
+                task.delay(0.2, function() c.pill.Visible = c.theme == theme end)
+                TW(c.ring, 0.3, {Thickness = on and 3 or 1.5, Transparency = on and 0 or 0.4}):Play()
             end
         end
         for i, t in ipairs(THEMES) do
