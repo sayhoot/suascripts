@@ -4445,6 +4445,15 @@ local function BuildUI()
                         end
                     end)
                 end
+                -- the entry that is on stands out in the open list
+                local function mark()
+                    for _, b in ipairs(optBtns) do
+                        local on = b.Text == el.CurrentOption[1]
+                        b.BackgroundColor3 = on and PAL.soft or PAL.panel
+                        b.TextColor3 = on and PAL.accent2 or PAL.text
+                        b.Font = on and FONT_BOLD or FONT
+                    end
+                end
                 local function rebuild()
                     for _, b in ipairs(optBtns) do b:Destroy() end
                     optBtns = {}
@@ -4460,10 +4469,11 @@ local function BuildUI()
                         ob.Parent = list
                         corner(ob, 6); stroke(ob, PAL.stroke, 1, 0.3)
                         ob.MouseEnter:Connect(function() TW(ob, 0.12, {BackgroundColor3 = PAL.soft}):Play() end)
-                        ob.MouseLeave:Connect(function() TW(ob, 0.12, {BackgroundColor3 = PAL.panel}):Play() end)
+                        ob.MouseLeave:Connect(function() TW(ob, 0.12, {BackgroundColor3 = n == el.CurrentOption[1] and PAL.soft or PAL.panel}):Play() end)
                         ob.MouseButton1Click:Connect(function() el:Set(n); close() end)
                         table.insert(optBtns, ob)
                     end
+                    mark()
                 end
                 rebuild()
                 function el:Set(val)
@@ -4471,6 +4481,7 @@ local function BuildUI()
                         if n == val then
                             self.CurrentOption = {val}
                             vLbl.Text = val
+                            mark()
                             if o.Callback then pcall(o.Callback, val) end
                             return
                         end
@@ -4482,6 +4493,7 @@ local function BuildUI()
                     if options[1] then
                         self.CurrentOption = {options[1]}
                         vLbl.Text = options[1]
+                        mark()
                     end
                 end
                 top.MouseButton1Click:Connect(function()
